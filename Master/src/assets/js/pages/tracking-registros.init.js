@@ -3772,6 +3772,12 @@ function setupPagerEvents() {
       }
     }
 
+    var motoboyUrl = (params.get("motoboy_id") || params.get("motoboy") || "").trim();
+    if (motoboyUrl) {
+      window.__registrosMotoboyIdDaUrl = motoboyUrl;
+      applied = true;
+    }
+
     // Limpa query da URL sem recarregar (evita reaplicar ao refresh manual)
     if (applied && window.history && window.history.replaceState) {
       try {
@@ -3780,6 +3786,42 @@ function setupPagerEvents() {
       } catch (_) {}
     }
     return applied;
+  }
+
+  function aplicarMotoboyDaUrl() {
+    var mid = window.__registrosMotoboyIdDaUrl;
+    if (!mid) return;
+    var sel = document.getElementById("flt-entregador");
+    if (!sel) return;
+    var nomeWanted = "";
+    if (motoboysCache && motoboysCache.length) {
+      var m = motoboysCache.find(function (x) {
+        return String(x.id_motoboy || x.id) === String(mid);
+      });
+      if (m) {
+        nomeWanted = m.nome || ("Motoboy " + mid);
+        if (typeof window.formatPersonName === "function") {
+          nomeWanted = window.formatPersonName(nomeWanted);
+        }
+      }
+    }
+    if (!nomeWanted) return;
+    var found = false;
+    Array.prototype.forEach.call(sel.options || [], function (opt) {
+      if (String(opt.value) === nomeWanted) found = true;
+    });
+    if (!found) {
+      var opt = document.createElement("option");
+      opt.value = nomeWanted;
+      opt.textContent = nomeWanted;
+      sel.appendChild(opt);
+      found = true;
+    }
+    if (found) {
+      sel.value = nomeWanted;
+      window.__registrosMotoboyIdDaUrl = null;
+      if (typeof refresh === "function") refresh(false);
+    }
   }
 
   applyQueryFiltersFromUrl();
@@ -3806,6 +3848,7 @@ function setupPagerEvents() {
     .finally(function() {
       loadingState.combosReady = true;
       syncEntregadorDisabled();
+      aplicarMotoboyDaUrl();
     });
 
 })();  // fim do IIFE
