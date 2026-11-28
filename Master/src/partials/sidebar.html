@@ -123,9 +123,24 @@
         <span class="menu-arrow"></span>
       </a>
       <div class="collapse menu-dropdown" id="${id}">
-        <ul class="nav nav-sm flex-column">${innerHTML}</ul>
+        <ul class="nav nav-sm flex-column" id="${id}-list">${innerHTML}</ul>
       </div>
     </li>`);
+
+  /** Acordeão só entre irmãos (evita data-bs-parent fechar submenus aninhados). */
+  const wireSiblingAccordion = (listEl) => {
+    if (!listEl || typeof bootstrap === "undefined") return;
+    listEl.querySelectorAll(":scope > li.nav-item > a.menu-link[data-bs-toggle='collapse']").forEach((trigger) => {
+      trigger.addEventListener("click", () => {
+        const targetSel = trigger.getAttribute("data-bs-target");
+        const target = targetSel ? document.querySelector(targetSel) : null;
+        listEl.querySelectorAll(":scope > li.nav-item > .menu-dropdown.show").forEach((open) => {
+          if (open === target) return;
+          bootstrap.Collapse.getOrCreateInstance(open, { toggle: false }).hide();
+        });
+      });
+    });
+  };
 
   try {
     const resp = await fetch(`${API_BASE}/api/ui/menu`, fetchOpts);
@@ -168,73 +183,76 @@ const config = serverMenu.find(s =>
 );
 
 
-    // 🔹 Monta grupo Operação → Leituras / Registros
+    // 🔹 Operação: itens diretos + Scanner / Consultas (sem Etiquetas)
 let opHTML = "";
 
 if (operacao) {
   const opItems = operacao.items || [];
 
-  const grupoRegistrar = opItems.filter(i => i.group === "leituras");
-  const grupoRegistros = opItems.filter(i => i.group === "registros");
-  const grupoEtiquetas = opItems.filter(i => i.group === "etiquetas");
+  const grupoDiretos = opItems.filter(i => !i.group);
+  const grupoScanner = opItems.filter(i => i.group === "scanner" || i.group === "leituras");
+  const grupoConsultas = opItems.filter(i => i.group === "consultas" || i.group === "registros");
 
-  if (grupoRegistrar.length) {
+  opHTML += grupoDiretos.map(i => makeItem(i.href, i.label, i.icon)).join("");
+
+  if (grupoScanner.length) {
     opHTML += makeGroup(
-      toId("Leituras"),
-      "ri-qr-scan-line me-1",
-      "Leituras",
-      grupoRegistrar.map(i => makeItem(i.href, i.label)).join("")
+      toId("Scanner"),
+      "ri-qr-scan-2-line",
+      "Scanner",
+      grupoScanner.map(i => makeItem(i.href, i.label, i.icon)).join("")
     );
   }
 
-  if (grupoRegistros.length) {
+  if (grupoConsultas.length) {
     opHTML += makeGroup(
-      toId("Registros"),
-      "ri-folder-open-line me-1",
-      "Registros",
-      grupoRegistros.map(i => makeItem(i.href, i.label)).join("")
-    );
-  }
-
-  if (grupoEtiquetas.length) {
-    opHTML += makeGroup(
-      toId("Etiquetas"),
-      "ri-qr-code-line me-1",
-      "Etiquetas",
-      grupoEtiquetas.map(i => makeItem(i.href, i.label, i.icon)).join("")
+      toId("Consultas"),
+      "ri-folder-open-line",
+      "Consultas",
+      grupoConsultas.map(i => makeItem(i.href, i.label, i.icon)).join("")
     );
   }
 }
 
-    // 🔹 Financeiro: Saídas e Coletas possuem submenus próprios.
+    // 🔹 Financeiro: Entregas (ex-Saídas) e Coletas
     const financeiro = serverMenu.find(s =>
       (s.section || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes("financeiro")
     );
     let finHTML = "";
     if (financeiro) {
       const itensFinanceiro = financeiro.items || [];
-      const grupoSaidas = itensFinanceiro.filter(i => i.group === "saidas");
+      const grupoEntregas = itensFinanceiro.filter(i => i.group === "entregas" || i.group === "saidas");
       const grupoColetas = itensFinanceiro.filter(i => i.group === "coletas");
       const diretos = itensFinanceiro.filter(i => !i.group);
-      if (grupoSaidas.length) {
-        finHTML += makeGroup(toId("Financeiro Saídas"), "ri-motorbike-line me-1", "Saídas", grupoSaidas.map(i => makeItem(i.href, i.label)).join(""));
+      if (grupoEntregas.length) {
+        finHTML += makeGroup(
+          toId("Financeiro Entregas"),
+          "ri-e-bike-2-line",
+          "Entregas",
+          grupoEntregas.map(i => makeItem(i.href, i.label, i.icon)).join("")
+        );
       }
       if (grupoColetas.length) {
-        finHTML += makeGroup(toId("Financeiro Coletas"), "ri-inbox-archive-line me-1", "Coletas", grupoColetas.map(i => makeItem(i.href, i.label)).join(""));
+        finHTML += makeGroup(
+          toId("Financeiro Coletas"),
+          "ri-inbox-unarchive-line",
+          "Coletas",
+          grupoColetas.map(i => makeItem(i.href, i.label, i.icon)).join("")
+        );
       }
-      finHTML += diretos.map(i => makeItem(i.href, i.label)).join("");
+      finHTML += diretos.map(i => makeItem(i.href, i.label, i.icon)).join("");
     }
 
 
     // 🔹 Monta dashboards, cadastros e config somente se vierem do backend
     const dashHTML = dashboards
-      ? dashboards.items.map(i => makeItem(i.href, i.label)).join("")
+      ? dashboards.items.map(i => makeItem(i.href, i.label, i.icon)).join("")
       : "";
     const cadHTML = cadastros
-      ? (cadastros.items || []).map(i => makeItem(i.href, i.label)).join("")
+      ? (cadastros.items || []).map(i => makeItem(i.href, i.label, i.icon)).join("")
       : "";
     const cfgHTML = config
-      ? (config.items || []).map(i => makeItem(i.href, i.label)).join("")
+      ? (config.items || []).map(i => makeItem(i.href, i.label, i.icon)).join("")
       : "";
 
     // 🔹 Monta HTML final, apenas se existir
@@ -248,12 +266,20 @@ if (operacao) {
     // Injeta no DOM
     nav.insertAdjacentHTML("beforeend", finalHTML);
 
-    // Expande o grupo ativo
+    // Acordeão top-level + subgrupos (Operação/Financeiro): abrir um fecha o outro
+    wireSiblingAccordion(nav);
+    nav.querySelectorAll(":scope > li.nav-item > .menu-dropdown > ul.nav").forEach((list) => {
+      wireSiblingAccordion(list);
+    });
+
+    // Expande o grupo ativo (caminho até o item da página)
     const activeLink = nav.querySelector(".nav-link.active");
     if (activeLink && typeof bootstrap !== "undefined") {
       let collapse = activeLink.closest(".menu-dropdown");
       while (collapse) {
         bootstrap.Collapse.getOrCreateInstance(collapse, { toggle: false }).show();
+        const trigger = nav.querySelector(`[data-bs-target="#${collapse.id}"]`);
+        if (trigger) trigger.setAttribute("aria-expanded", "true");
         collapse = collapse.parentElement?.closest(".menu-dropdown") || null;
       }
     }
