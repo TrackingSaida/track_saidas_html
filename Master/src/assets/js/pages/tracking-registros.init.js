@@ -764,6 +764,8 @@ function augmentEntregadoresFromRows(rows){
     "Reatribuído -> Iniciou rota": { category: "movement", className: "action-movement" },
     "Finalizou entrega": { category: "success", className: "action-success" },
     "Registrou ausência": { category: "exception", className: "action-exception" },
+    "Registrou ocorrência": { category: "exception", className: "action-exception" },
+    "Registrou ocorrência em lote": { category: "exception", className: "action-exception" },
     "Registrou cancelamento": { category: "exception", className: "action-exception" },
     "Desatribuiu pedido": { category: "exception", className: "action-exception" },
     "Removeu sem iniciar rota": { category: "exception", className: "action-exception" },
@@ -798,6 +800,16 @@ function augmentEntregadoresFromRows(rows){
     var mapped = ACTION_BADGE_MAP[label];
     if (!mapped && labelLower.indexOf("entrega confirmada ") === 0) {
       mapped = { category: "success", className: "action-success" };
+    } else if (
+      !mapped &&
+      (labelLower.indexOf("registrou:") === 0 ||
+        labelLower.indexOf("registrou em lote:") === 0 ||
+        labelLower.indexOf("registrou ocorrência") === 0 ||
+        labelLower.indexOf("registrou ocorrencia") === 0 ||
+        labelLower.indexOf("registrou ausência") === 0 ||
+        labelLower.indexOf("registrou ausencia") === 0)
+    ) {
+      mapped = { category: "exception", className: "action-exception" };
     } else if (!mapped && (labelLower.indexOf("cancelado ") === 0 || labelLower.indexOf("sem coleta: cancelado") !== -1)) {
       mapped = { category: "exception", className: "action-exception" };
     }
