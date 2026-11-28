@@ -108,16 +108,31 @@
   );
 
   const currentFile = (location.pathname.split("/").pop() || "").toLowerCase();
-  const makeItem = (href, label, icon) => {
-    const isActive = currentFile && href && href.toLowerCase().endsWith(currentFile);
-    const iconHtml = icon ? `<i class="${icon} me-1"></i>` : "";
-    return `<li class="nav-item"><a href="${href || '#'}" class="nav-link ${isActive ? 'active' : ''}">${iconHtml}${label}</a></li>`;
+  const escapeAttr = (s) =>
+    String(s == null ? "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+  // Folhas: tooltip Bootstrap. Grupos (collapse): só title — não pode misturar data-bs-toggle.
+  const tipAttrs = (hint, { bootstrapTip = true } = {}) => {
+    const h = String(hint || "").trim();
+    if (!h) return "";
+    if (!bootstrapTip) return ` title="${escapeAttr(h)}"`;
+    return ` title="${escapeAttr(h)}" data-bs-toggle="tooltip" data-bs-placement="right" data-bs-custom-class="rv-menu-tooltip"`;
   };
 
-  const makeGroup = (id, icon, title, innerHTML) => (`
+  const makeItem = (href, label, icon, hint) => {
+    const isActive = currentFile && href && href.toLowerCase().endsWith(currentFile);
+    const iconHtml = icon ? `<i class="${icon} me-1"></i>` : "";
+    return `<li class="nav-item"><a href="${href || '#'}" class="nav-link ${isActive ? 'active' : ''}"${tipAttrs(hint)}>${iconHtml}${label}</a></li>`;
+  };
+
+  const makeGroup = (id, icon, title, innerHTML, hint) => (`
     <li class="nav-item">
       <a class="nav-link menu-link" href="javascript:void(0)" data-bs-toggle="collapse" data-bs-target="#${id}" role="button"
-        aria-expanded="false" aria-controls="${id}">
+        aria-expanded="false" aria-controls="${id}"${tipAttrs(hint, { bootstrapTip: false })}>
         <i class="${icon || ''}"></i>
         <span>${title}</span>
         <span class="menu-arrow"></span>
@@ -126,6 +141,17 @@
         <ul class="nav nav-sm flex-column" id="${id}-list">${innerHTML}</ul>
       </div>
     </li>`);
+
+  const initMenuTooltips = (root) => {
+    if (!root || typeof bootstrap === "undefined" || !bootstrap.Tooltip) return;
+    root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach((el) => {
+      bootstrap.Tooltip.getOrCreateInstance(el, {
+        container: "body",
+        trigger: "hover",
+        delay: { show: 280, hide: 80 },
+      });
+    });
+  };
 
   /** Acordeão só entre irmãos (evita data-bs-parent fechar submenus aninhados). */
   const wireSiblingAccordion = (listEl) => {
@@ -193,14 +219,15 @@ if (operacao) {
   const grupoScanner = opItems.filter(i => i.group === "scanner" || i.group === "leituras");
   const grupoConsultas = opItems.filter(i => i.group === "consultas" || i.group === "registros");
 
-  opHTML += grupoDiretos.map(i => makeItem(i.href, i.label, i.icon)).join("");
+  opHTML += grupoDiretos.map(i => makeItem(i.href, i.label, i.icon, i.hint)).join("");
 
   if (grupoScanner.length) {
     opHTML += makeGroup(
       toId("Scanner"),
       "ri-qr-scan-2-line",
       "Scanner",
-      grupoScanner.map(i => makeItem(i.href, i.label, i.icon)).join("")
+      grupoScanner.map(i => makeItem(i.href, i.label, i.icon, i.hint)).join(""),
+      "Leituras de coletas, saídas e entrada"
     );
   }
 
@@ -209,7 +236,8 @@ if (operacao) {
       toId("Consultas"),
       "ri-folder-open-line",
       "Consultas",
-      grupoConsultas.map(i => makeItem(i.href, i.label, i.icon)).join("")
+      grupoConsultas.map(i => makeItem(i.href, i.label, i.icon, i.hint)).join(""),
+      "Consultas de pedidos, coletas e avisos"
     );
   }
 }
@@ -229,7 +257,8 @@ if (operacao) {
           toId("Financeiro Entregas"),
           "ri-e-bike-2-line",
           "Entregas",
-          grupoEntregas.map(i => makeItem(i.href, i.label, i.icon)).join("")
+          grupoEntregas.map(i => makeItem(i.href, i.label, i.icon, i.hint)).join(""),
+          "Fechamento e a pagar dos entregadores"
         );
       }
       if (grupoColetas.length) {
@@ -237,31 +266,72 @@ if (operacao) {
           toId("Financeiro Coletas"),
           "ri-inbox-unarchive-line",
           "Coletas",
-          grupoColetas.map(i => makeItem(i.href, i.label, i.icon)).join("")
+          grupoColetas.map(i => makeItem(i.href, i.label, i.icon, i.hint)).join(""),
+          "Fechamento e a receber de bases"
         );
       }
-      finHTML += diretos.map(i => makeItem(i.href, i.label, i.icon)).join("");
+      finHTML += diretos.map(i => makeItem(i.href, i.label, i.icon, i.hint)).join("");
     }
 
 
     // 🔹 Monta dashboards, cadastros e config somente se vierem do backend
     const dashHTML = dashboards
-      ? dashboards.items.map(i => makeItem(i.href, i.label, i.icon)).join("")
+      ? dashboards.items.map(i => makeItem(i.href, i.label, i.icon, i.hint)).join("")
       : "";
     const cadHTML = cadastros
-      ? (cadastros.items || []).map(i => makeItem(i.href, i.label, i.icon)).join("")
+      ? (cadastros.items || []).map(i => makeItem(i.href, i.label, i.icon, i.hint)).join("")
       : "";
     const cfgHTML = config
-      ? (config.items || []).map(i => makeItem(i.href, i.label, i.icon)).join("")
+      ? (config.items || []).map(i => makeItem(i.href, i.label, i.icon, i.hint)).join("")
       : "";
 
     // 🔹 Monta HTML final, apenas se existir
     let finalHTML = "";
-    if (operacao) finalHTML += makeGroup(toId(operacao.section), operacao.icon, operacao.section, opHTML);
-    if (financeiro && finHTML) finalHTML += makeGroup(toId(financeiro.section), financeiro.icon, financeiro.section, finHTML);
-    if (dashboards) finalHTML += makeGroup(toId(dashboards.section), dashboards.icon, dashboards.section, dashHTML);
-    if (cadastros && cadHTML) finalHTML += makeGroup(toId(cadastros.section), cadastros.icon, cadastros.section, cadHTML);
-    if (config) finalHTML += makeGroup(toId(config.section), config.icon, config.section, cfgHTML);
+    if (operacao) {
+      finalHTML += makeGroup(
+        toId(operacao.section),
+        operacao.icon,
+        operacao.section,
+        opHTML,
+        "Leituras, consultas e acompanhamento do dia"
+      );
+    }
+    if (financeiro && finHTML) {
+      finalHTML += makeGroup(
+        toId(financeiro.section),
+        financeiro.icon,
+        financeiro.section,
+        finHTML,
+        "Fechamentos, a pagar e a receber"
+      );
+    }
+    if (dashboards) {
+      finalHTML += makeGroup(
+        toId(dashboards.section),
+        dashboards.icon,
+        dashboards.section,
+        dashHTML,
+        "Painéis e indicadores da operação"
+      );
+    }
+    if (cadastros && cadHTML) {
+      finalHTML += makeGroup(
+        toId(cadastros.section),
+        cadastros.icon,
+        cadastros.section,
+        cadHTML,
+        "Cadastros de bases, usuários e preços"
+      );
+    }
+    if (config) {
+      finalHTML += makeGroup(
+        toId(config.section),
+        config.icon,
+        config.section,
+        cfgHTML,
+        "Políticas, comprovante e guia do usuário"
+      );
+    }
 
     // Injeta no DOM
     nav.insertAdjacentHTML("beforeend", finalHTML);
@@ -283,6 +353,8 @@ if (operacao) {
         collapse = collapse.parentElement?.closest(".menu-dropdown") || null;
       }
     }
+
+    initMenuTooltips(nav);
 
     nav.style.visibility = "visible";
     nav.style.opacity = "1";
