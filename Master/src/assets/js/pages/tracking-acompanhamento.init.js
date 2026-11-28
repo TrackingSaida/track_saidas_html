@@ -1,8 +1,6 @@
 /* ======================================================
-   Acompanhamento do Dia — visão atual + saídas do dia
-   GET /api/acompanhamento/dia?data=YYYY-MM-DD&motoboy_id=opcional
-   GET /api/acompanhamento/saidas-dia?motoboy_id=ID&data=YYYY-MM-DD
-   GET /api/users/motoboys (para filtro)
+   Acompanhamento do Dia — layout protótipo v2 (todos os owners)
+   GET /api/acompanhamento/dia?data=&agrupar=&regiao=
    ====================================================== */
 
 (function () {
@@ -10,18 +8,19 @@
 
   const API_URL = (window.TRACK_API_URL || "").replace(/\/+$/, "");
   const API_ACOMP = `${API_URL}/acompanhamento/dia`;
-  const API_SAIDAS_DIA = `${API_URL}/acompanhamento/saidas-dia`;
-  const API_MOTOBOYS = `${API_URL}/users/motoboys`;
-  const VIEW_KEY = "acompanhamentoModo";
-  const TABLE_COLSPAN = 11;
-
+  const AGRUPAR_KEY = "acompanhamentoAgrupar";
   const Op = window.AcompOperational || {};
 
-  let cachedItems = [];
-  let cachedItemsById = {};
+  let agrupar = "motoboy";
+  let sortMode = "alerta";
   let activeQuickFilter = "todos";
-  let selectedDetailRow = null;
+  let expandedKey = null;
+  let cachedItems = [];
+  let cachedItemsByKey = {};
+  let cachedTotais = {};
   let detailOffcanvas = null;
+  let searchQuery = "";
+  let regiaoFilter = "";
 
   function qs(s) {
     return document.querySelector(s);
@@ -31,21 +30,15 @@
     return Array.from(document.querySelectorAll(s));
   }
 
-  function normalizeNomeKey(nome) {
-    return String(nome || "")
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .toLowerCase();
-  }
-
   function todayYMD() {
     const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, "0");
-    const day = String(d.getDate()).padStart(2, "0");
-    return `${y}-${m}-${day}`;
+    return (
+      d.getFullYear() +
+      "-" +
+      String(d.getMonth() + 1).padStart(2, "0") +
+      "-" +
+      String(d.getDate()).padStart(2, "0")
+    );
   }
 
   function fmtData(ymd) {
@@ -53,6 +46,13 @@
     const parts = String(ymd).split("-");
     if (parts.length !== 3) return ymd;
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+
+  function escapeHtml(s) {
+    if (s == null) return "";
+    const div = document.createElement("div");
+    div.textContent = s;
+    return div.innerHTML;
   }
 
   async function fetchWithCreds(url) {
@@ -68,293 +68,548 @@
     return res.json();
   }
 
-  function getFilters() {
-    const dataEl = qs("#flt-data");
-    const motoboyEl = qs("#flt-motoboy");
-    const motoboyMonitorEl = qs("#flt-motoboy-monitor");
-    const useMonitorValue = getCurrentView() === "saidas-dia";
-    const activeMotoboyEl = useMonitorValue ? motoboyMonitorEl : motoboyEl;
+  function getAgruparStored() {
+    try {
+      return localStorage.getItem(AGRUPAR_KEY) === "regiao" ? "regiao" : "motoboy";
+    } catch (_) {
+      return "motoboy";
+    }
+  }
+
+  function rowKey(row) {
+    if (agrupar === "regiao") return "r:" + (row.regiao || "SEM_CEP");
+    return "m:" + String(row.motoboy_id);
+  }
+
+  function labelRegiao(prefix) {
+    if (!prefix || prefix === "SEM_CEP") return "Sem CEP";
+    return prefix;
+  }
+
+  function secondaryRegiao(prefix) {
+    if (!prefix || prefix === "SEM_CEP") return "Endereço não identificado";
+    return "Faixa CEP " + prefix;
+  }
+
+  function compositionOf(row) {
+    if (Op.compositionParts) return Op.compositionParts(row);
+    const pedidos = Number(row.pedidos) || 0;
+    const entregues = Number(row.entregues) || 0;
+    const ocorrencias = Number(row.ausente_ou_ocorrencias) || 0;
+    const emAberto = Math.max(0, pedidos - entregues - ocorrencias);
+    const pct = (n) => (pedidos > 0 ? Math.round((100 * n) / pedidos) : 0);
     return {
-      data: (dataEl && dataEl.value) || todayYMD(),
-      motoboy_id: activeMotoboyEl && activeMotoboyEl.value ? activeMotoboyEl.value : null,
+      pedidos,
+      entregues,
+      ocorrencias,
+      emAberto,
+      pctEntregue: pct(entregues),
+      pctOcorrencia: pct(ocorrencias),
+      pctEmAberto: pct(emAberto),
     };
   }
 
-  function getCurrentView() {
-    let raw = null;
-    try {
-      raw = localStorage.getItem(VIEW_KEY);
-    } catch (_) {
-      raw = null;
-    }
-    return raw === "acompanhamento" ? "acompanhamento" : "saidas-dia";
+  function progressParts(row) {
+    const c = compositionOf(row);
+    const html =
+      `<span class="acom-progress acom-progress--stack" title="${c.pctEntregue}% entregue · ${c.pctOcorrencia}% ocorrência · ${c.pctEmAberto}% em aberto">` +
+      `<b class="acom-progress__entregue" style="width:${c.pctEntregue}%"></b>` +
+      `<b class="acom-progress__ocorrencia" style="width:${c.pctOcorrencia}%"></b>` +
+      `<b class="acom-progress__aberto" style="width:${c.pctEmAberto}%"></b>` +
+      `</span>` +
+      `<span class="acom-pct">${c.pctEntregue}% · ${c.pctOcorrencia}% · ${c.pctEmAberto}%</span>`;
+    return { pct: c.pctEntregue, html, composition: c };
   }
 
-  function setCurrentView(view) {
-    try {
-      localStorage.setItem(VIEW_KEY, view);
-    } catch (_) {
-      // sem persistência disponível
-    }
-    const isSaidas = view === "saidas-dia";
-    qs("#view-saidas-dia")?.classList.toggle("d-none", !isSaidas);
-    qs("#view-acompanhamento")?.classList.toggle("d-none", isSaidas);
-    qs("#wrap-filtro-data")?.classList.toggle("d-none", isSaidas);
-    qs("#btnFiltrosIcon")?.classList.toggle("d-none", isSaidas);
-    qs("#btnAtualizar")?.classList.toggle("d-none", isSaidas);
-
-    const btnSaidas = qs("#btnViewSaidasDia");
-    const btnAcomp = qs("#btnViewAcompanhamento");
-    btnSaidas?.classList.toggle("btn-primary", isSaidas);
-    btnSaidas?.classList.toggle("btn-outline-primary", !isSaidas);
-    btnAcomp?.classList.toggle("btn-primary", !isSaidas);
-    btnAcomp?.classList.toggle("btn-outline-primary", isSaidas);
-
-    const motoboyLabel = qs("#flt-motoboy-label");
-    if (motoboyLabel) motoboyLabel.textContent = isSaidas ? "Motoboy obrigatório" : "Motoboy";
+  function rotaChip(row) {
+    const key = Op.rotaStatusKey ? Op.rotaStatusKey(row) : "sem_rota";
+    const label = Op.rotaStatusLabel ? Op.rotaStatusLabel(key) : key;
+    const cls =
+      key === "ativa"
+        ? "green"
+        : key === "preparando"
+          ? "blue"
+          : key === "finalizada"
+            ? "blue"
+            : "amber";
+    return `<span class="acom-rota-chip ${cls}">${escapeHtml(label)}</span>`;
   }
 
-  function escapeHtml(s) {
-    if (s == null) return "";
-    const div = document.createElement("div");
-    div.textContent = s;
-    return div.innerHTML;
+  function statusBadge(row, now) {
+    if (agrupar === "regiao") {
+      if (!(row.pedidos > 0)) return '<span class="acom-status blue">Sem dados</span>';
+      if ((row.entregues || 0) === 0) return '<span class="acom-status red">Sem entregas registradas</span>';
+      return progressParts(row).html;
+    }
+    const status = Op.deriveStatus
+      ? Op.deriveStatus(row, now)
+      : { key: "em_andamento", label: "Em andamento" };
+    const map = {
+      sem_entrega: "red",
+      critico: "amber",
+      com_ocorrencia: "amber",
+      finalizado: "green",
+      em_andamento: "blue",
+    };
+    const cls = map[status.key] || "blue";
+    return `<span class="acom-status ${cls}">${escapeHtml(status.label)}</span>`;
+  }
+
+  function registrosUrl({ status, motoboyId, data }) {
+    const params = new URLSearchParams();
+    const dia = data || (qs("#flt-data") && qs("#flt-data").value) || todayYMD();
+    if (dia) {
+      params.set("de", dia);
+      params.set("ate", dia);
+    }
+    if (status) params.set("status", status);
+    if (motoboyId != null && motoboyId !== "") params.set("motoboy_id", String(motoboyId));
+    return "tracking-registros.html?" + params.toString();
+  }
+
+  function estadoD1Label(estado) {
+    if (estado === "em_andamento") return "em andamento";
+    if (estado === "fechado") return "fechado";
+    return "em aberto";
+  }
+
+  function setAgrupar(mode, { persist = true, renderOnly = false } = {}) {
+    agrupar = mode === "regiao" ? "regiao" : "motoboy";
+    if (persist) {
+      try {
+        localStorage.setItem(AGRUPAR_KEY, agrupar);
+      } catch (_) {}
+    }
+    qsa("#views button").forEach((btn) => {
+      btn.classList.toggle("chosen", btn.getAttribute("data-agrupar") === agrupar);
+    });
+    const isRegiao = agrupar === "regiao";
+    qs("#tbl-acompanhamento-title").textContent = isRegiao
+      ? "Acompanhamento por região · 3 primeiros dígitos do CEP"
+      : "Acompanhamento por motoboy";
+    qs("#tbl-acompanhamento-hint").textContent = isRegiao
+      ? "Clique na região para expandir; Detalhes abre o painel"
+      : "Clique para expandir os indicadores do motoboy";
+    const busca = qs("#flt-busca");
+    if (busca) {
+      busca.placeholder = isRegiao
+        ? "⌕ Buscar região ou prefixo do CEP"
+        : "⌕ Buscar motoboy ou prefixo do CEP";
+    }
+    renderThead();
+    if (!renderOnly) {
+      expandedKey = null;
+    }
+  }
+
+  function renderThead() {
+    const thead = qs("#thead-acompanhamento");
+    if (!thead) return;
+    if (agrupar === "regiao") {
+      thead.innerHTML =
+        "<tr>" +
+        "<th>Região / Prefixo CEP</th><th>Pacotes</th><th>Entregues</th><th>Em rota</th><th>Ocorrências</th>" +
+        "<th>Responsáveis</th><th>Progresso</th><th>Indicador</th><th>Ação</th>" +
+        "</tr>";
+      return;
+    }
+    thead.innerHTML =
+      "<tr>" +
+      "<th>Motoboy</th><th>CEP predominante</th><th>Pedidos</th><th>Entregues</th>" +
+      "<th>Em rota</th><th>Ocorrências</th><th>Progresso</th><th>Situação</th><th>Ação</th>" +
+      "</tr>";
   }
 
   function updateKPIs(totais) {
-    if (!totais) return;
     const set = (id, val) => {
       const el = qs("#" + id);
       if (el) el.textContent = val;
     };
-    const pedidos = totais.pedidos ?? 0;
+    const entradas = totais.entradas ?? 0;
+    const saidas = totais.saidas ?? 0;
     const entregues = totais.entregues ?? 0;
-    const sla = totais.sla != null ? Number(totais.sla) : null;
+    const emRota = totais.em_rota ?? 0;
+    const aguardando =
+      totais.aguardando_saida != null ? totais.aguardando_saida : Math.max(0, entradas - saidas);
+    const outras =
+      totais.outras_situacoes != null
+        ? totais.outras_situacoes
+        : Math.max(0, saidas - entregues - emRota);
+    const pctEnt = saidas > 0 ? Math.round((100 * entregues) / saidas) : 0;
+    const pctFluxo = entradas > 0 ? Math.min(100, Math.round((100 * saidas) / entradas)) : 0;
+    const pctTxt =
+      entradas > 0
+        ? Number(totais.pct_saida_sobre_entrada != null ? totais.pct_saida_sobre_entrada : pctFluxo).toFixed(1)
+        : "—";
 
-    set("kpi-pedidos", String(pedidos));
-    set("kpi-entregues", String(entregues));
-    set("kpi-em-rota", String(totais.em_rota ?? 0));
-    set("kpi-ausente", String(totais.ausente_ou_ocorrencias ?? 0));
-    set("kpi-sla-ratio", `${entregues} / ${pedidos} entregues`);
-    set("kpi-sla-pct", sla != null ? Op.fmtSLA(sla) : "—");
+    set("kpi-proto-entradas", String(entradas));
+    set("kpi-proto-aguardando", String(aguardando));
+    set("kpi-proto-em-rota", String(emRota));
+    set("kpi-proto-entregues", String(entregues));
+    set("kpi-proto-entregues-foot", `${pctEnt}% dos ${saidas} expedidos · Ver pedidos →`);
+    set("kpi-proto-outras", String(outras));
+    set("flow-resumo", `${saidas} saídas · ${pctTxt}% das entradas do dia`);
+    set("flow-recebidos", `Recebidos ${entradas}`);
+    set("flow-expedidos", `Expedidos ${saidas}`);
+    set("flow-em-rota", `Em rota ${emRota}`);
+    set("flow-entregues", `Entregues ${entregues}`);
+    const bar = qs("#flow-bar");
+    if (bar) bar.style.width = pctFluxo + "%";
 
-    const bar = qs("#kpi-sla-bar");
-    if (bar) {
-      const pct = sla != null ? Math.min(100, Math.max(0, sla)) : 0;
-      bar.style.width = pct + "%";
-      const tier = Op.slaTier ? Op.slaTier(sla) : "neutral";
-      bar.className = "acom-sla-bar__fill acom-sla-bar__fill--" + tier;
-    }
+    const prazo = totais.prazo || totais;
+    const totalPrazo = prazo.total != null ? prazo.total : totais.pedidos || 0;
+    const d0 = prazo.entregues_d0 ?? totais.entregues_d0 ?? 0;
+    const d1 = prazo.entregues_d1 ?? totais.entregues_d1 ?? 0;
+    const pctD0 = prazo.pct_d0 != null ? prazo.pct_d0 : totais.pct_d0 || 0;
+    const pctD1 = prazo.pct_d1 != null ? prazo.pct_d1 : totais.pct_d1 || 0;
+    const estado = prazo.estado_d1 || totais.estado_d1 || "em_aberto";
+    set("kpi-prazo-d0", `${pctD0}%`);
+    set("kpi-prazo-d0-foot", `${d0} de ${totalPrazo} saídas`);
+    set("kpi-prazo-d1", estado === "em_aberto" && d1 === 0 ? "em aberto" : `${pctD1}%`);
+    set("kpi-prazo-d1-foot", `Estado: ${estadoD1Label(estado)} · ${d1} entregues`);
 
-    const cardEntrada = qs("#card-entrada-saida");
-    if (cardEntrada) {
-      const habilitada = !!totais.entrada_habilitada;
-      cardEntrada.classList.toggle("d-none", !habilitada);
-      if (habilitada) {
-        set("kpi-entradas", String(totais.entradas ?? 0));
-        set("kpi-saidas-entrada", String(totais.saidas ?? 0));
-        const pctEnt = totais.pct_saida_sobre_entrada;
-        set("kpi-pct-entrada", pctEnt != null ? `${Number(pctEnt).toFixed(1)}%` : "—");
+    const pps = totais.prazo_por_servico || {};
+    const parts = ["shopee", "mercado_livre", "avulso"].map((k) => {
+      const item = pps[k] || {};
+      const label = k === "mercado_livre" ? "ML" : k === "shopee" ? "Shopee" : "Avulso";
+      const pct = item.pct_d0 != null ? item.pct_d0 : 0;
+      return `${label} ${pct}%`;
+    });
+    set("kpi-prazo-servicos", parts.join(" · "));
+    set("kpi-prazo-servicos-foot", "% entregue no mesmo dia por serviço");
+
+    qsa("[data-registros-status]").forEach((el) => {
+      const st = el.getAttribute("data-registros-status");
+      el.setAttribute("href", registrosUrl({ status: st }));
+    });
+  }
+
+  function updateTriagem(items) {
+    const list = items || [];
+    const now = new Date();
+    const semEntrega = list.filter((r) => (r.pedidos || 0) > 0 && (r.entregues || 0) === 0).length;
+    const carga = list.filter((r) => (r.em_rota || 0) >= 50).length;
+    const semRota = list.filter(
+      (r) =>
+        (r.pedidos || 0) > 0 &&
+        Op.rotaStatusKey &&
+        Op.rotaStatusKey(r) === "sem_rota" &&
+        !(Op.isFinalizadoCompleto && Op.isFinalizadoCompleto(r))
+    ).length;
+    const comOcorrencia = list.filter(
+      (r) => (r.em_rota || 0) === 0 && (r.ausente_ou_ocorrencias || 0) > 0
+    ).length;
+    const setTxt = (id, val) => {
+      const el = qs("#" + id);
+      if (el) el.textContent = val;
+    };
+    setTxt(
+      "triagem-sem-entrega-title",
+      `${semEntrega} motoboy${semEntrega === 1 ? "" : "s"} sem entrega`
+    );
+    setTxt("triagem-sem-rota-title", `${semRota} sem rota no Rotevo`);
+    setTxt(
+      "triagem-ocorrencia-title",
+      `${comOcorrencia} com ocorrência`
+    );
+    setTxt(
+      "triagem-carga-title",
+      `${carga} motoboy${carga === 1 ? "" : "s"} com carga elevada`
+    );
+    updateChipCounts(list);
+  }
+
+  function updateChipCounts(items) {
+    const now = new Date();
+    const list = items || [];
+    const criticos = list.filter((r) =>
+      agrupar === "regiao"
+        ? (r.pedidos || 0) > 0 && (r.entregues || 0) === 0
+        : Op.motivoCobranca
+          ? !!Op.motivoCobranca(r, now)
+          : Op.isCritico
+            ? Op.isCritico(r, now)
+            : (r.entregues || 0) === 0
+    ).length;
+    const sem = list.filter((r) => (r.entregues || 0) === 0 && (r.pedidos || 0) > 0).length;
+    const comOcorrencia = list.filter(
+      (r) => (r.em_rota || 0) === 0 && (r.ausente_ou_ocorrencias || 0) > 0
+    ).length;
+    qsa(".acom-quick-filter").forEach((btn) => {
+      const f = btn.getAttribute("data-filter");
+      let label = btn.textContent.replace(/\s*\(\d+\)\s*$/, "").trim();
+      if (f === "criticos") label = `⚠ Críticos (${criticos})`;
+      else if (f === "sem_entrega") label = `Sem entrega (${sem})`;
+      else if (f === "com_ocorrencia") label = `Com ocorrência (${comOcorrencia})`;
+      else if (f === "todos") label = "Todos";
+      else if (f === "em_andamento") label = "Em andamento";
+      else if (f === "finalizados") label = "Finalizados";
+      btn.textContent = label;
+    });
+  }
+
+  function populateRegiaoSelect(items) {
+    const sel = qs("#flt-regiao");
+    if (!sel) return;
+    const prev = sel.value;
+    const set = new Set();
+    (items || []).forEach((r) => {
+      if (agrupar === "regiao") {
+        if (r.regiao) set.add(r.regiao);
+      } else if (r.cep_predominante) {
+        set.add(r.cep_predominante);
       }
-    }
+    });
+    const opts = Array.from(set).sort((a, b) => {
+      if (a === "SEM_CEP") return 1;
+      if (b === "SEM_CEP") return -1;
+      return a.localeCompare(b);
+    });
+    sel.innerHTML =
+      '<option value="">Todas as regiões</option>' +
+      opts
+        .map(
+          (p) =>
+            `<option value="${escapeHtml(p)}">${escapeHtml(labelRegiao(p))}</option>`
+        )
+        .join("");
+    if (prev && (prev === "" || opts.includes(prev))) sel.value = prev;
+    else sel.value = "";
+    regiaoFilter = sel.value || "";
   }
 
   function setQuickFilter(filter) {
     activeQuickFilter = filter || "todos";
     qsa(".acom-quick-filter").forEach((btn) => {
-      const isActive = btn.getAttribute("data-filter") === activeQuickFilter;
-      btn.classList.toggle("btn-primary", isActive);
-      btn.classList.toggle("btn-outline-secondary", !isActive);
+      btn.classList.toggle("on", btn.getAttribute("data-filter") === activeQuickFilter);
     });
     renderTableView();
   }
 
-  function renderAlerts(items) {
-    const container = qs("#operational-alerts");
-    if (!container) return;
-
-    const alerts = Op.computeAlerts ? Op.computeAlerts(items, new Date()) : [];
-    if (!alerts.length) {
-      container.innerHTML =
-        '<div class="acom-alerts-ok border rounded px-3 py-2 small text-success">' +
-        '<i class="ri-checkbox-circle-line me-1"></i> Operação sem alertas críticos' +
-        "</div>";
-      return;
+  function matchesSearch(row, q) {
+    if (!q) return true;
+    const nq = q.toLowerCase();
+    if (agrupar === "regiao") {
+      const prefix = String(row.regiao || "");
+      return (
+        prefix.toLowerCase().includes(nq) ||
+        labelRegiao(prefix).toLowerCase().includes(nq) ||
+        secondaryRegiao(prefix).toLowerCase().includes(nq)
+      );
     }
-
-    container.innerHTML =
-      '<div class="d-flex flex-wrap gap-2">' +
-      alerts
-        .map(
-          (a) =>
-            `<button type="button" class="btn btn-sm acom-alert-pill acom-alert-pill--${escapeHtml(a.id)}" data-alert-filter="${escapeHtml(a.filter)}">` +
-            `<i class="ri-error-warning-line me-1"></i>${escapeHtml(a.text)}` +
-            "</button>"
-        )
-        .join("") +
-      "</div>";
+    const nome = String(row.motoboy_nome || "").toLowerCase();
+    const cep = String(row.cep_predominante || "").toLowerCase();
+    return nome.includes(nq) || cep.includes(nq) || labelRegiao(row.cep_predominante).toLowerCase().includes(nq);
   }
 
-  function formatRankingLine(row, index) {
-    const sla = row.sla != null ? Op.fmtSLA(row.sla) : "—";
+  function matchesRegiaoFilter(row) {
+    if (!regiaoFilter) return true;
+    if (agrupar === "regiao") return (row.regiao || "SEM_CEP") === regiaoFilter;
+    return (row.cep_predominante || "SEM_CEP") === regiaoFilter;
+  }
+
+  function applyClientFilters(items) {
+    const now = new Date();
+    let list = (items || []).filter(
+      (r) => matchesSearch(r, searchQuery) && matchesRegiaoFilter(r)
+    );
+    if (agrupar === "regiao" && activeQuickFilter === "criticos") {
+      list = list.filter((r) => (r.pedidos || 0) > 0 && (r.entregues || 0) === 0);
+    } else if (Op.applyQuickFilter) {
+      list = Op.applyQuickFilter(list, activeQuickFilter, now);
+    }
+    return sortItems(list);
+  }
+
+  function sortItems(items) {
+    const list = (items || []).slice();
+    const now = new Date();
+    if (sortMode === "volume") {
+      list.sort((a, b) => (b.pedidos || 0) - (a.pedidos || 0));
+      return list;
+    }
+    if (sortMode === "sucesso") {
+      list.sort((a, b) => (Number(b.sla) || 0) - (Number(a.sla) || 0));
+      return list;
+    }
+    list.sort((a, b) => {
+      const score = (r) => {
+        let s = 0;
+        if ((r.entregues || 0) === 0 && (r.pedidos || 0) > 0) s += 100;
+        if ((r.em_rota || 0) >= 50) s += 50;
+        if (Op.isCritico && Op.isCritico(r, now)) s += 20;
+        return s + (r.pedidos || 0) * 0.01;
+      };
+      return score(b) - score(a);
+    });
+    return list;
+  }
+
+  function detailCard(label, value, tone, href) {
+    const toneCls = tone ? ` acom-micro--${tone}` : "";
+    const body = `<label>${escapeHtml(label)}</label><b>${value}</b>`;
+    if (href) {
+      return `<a class="acom-micro${toneCls} acom-micro--link" href="${escapeHtml(href)}">${body}<span class="acom-micro-cta">Ver pedidos →</span></a>`;
+    }
+    return `<div class="acom-micro${toneCls}">${body}</div>`;
+  }
+
+  function compositionBanner(row) {
+    const c = compositionOf(row);
+    const prog = progressParts(row);
+    const motivo = Op.motivoCobranca ? Op.motivoCobranca(row, new Date()) : null;
+    const prazoTxt =
+      row.pct_d0 != null
+        ? `${row.pct_d0}% no dia · ${row.estado_d1 === "em_aberto" && !(row.entregues_d1 > 0) ? "D+1 em aberto" : (row.pct_d1 || 0) + "% D+1"}`
+        : "";
     return (
-      `<li class="acom-ranking-item" data-motoboy-id="${escapeHtml(String(row.motoboy_id))}" role="button" tabindex="0">` +
-      `<span class="acom-ranking-rank">${index + 1}.</span> ` +
-      `${escapeHtml(row.motoboy_nome || "")} — ${row.entregues || 0}/${row.pedidos || 0} — ${sla}` +
-      "</li>"
+      (motivo ? `<div class="acom-cobranca">${escapeHtml(motivo.phrase)}</div>` : "") +
+      `<div class="acom-composition">${prog.html}</div>` +
+      `<div class="acom-minirows">` +
+      `<span>${c.pctEntregue}% entregue · ${c.pctOcorrencia}% ocorrência · ${c.pctEmAberto}% em aberto</span>` +
+      (prazoTxt ? `<span>${escapeHtml(prazoTxt)}</span>` : "") +
+      `</div>`
     );
   }
 
-  function renderRanking(items) {
-    const wrap = qs("#operational-ranking");
-    const topEl = qs("#ranking-top");
-    const attEl = qs("#ranking-attention");
-    if (!wrap || !topEl || !attEl) return;
-
-    const ranking = Op.computeRanking ? Op.computeRanking(items) : { top: [], attention: [] };
-    const hasContent = ranking.top.length > 0 || ranking.attention.length > 0;
-    wrap.classList.toggle("d-none", !hasContent);
-
-    topEl.innerHTML = ranking.top.length
-      ? ranking.top.map((r, i) => formatRankingLine(r, i)).join("")
-      : '<li class="text-muted small">Nenhum dado</li>';
-
-    attEl.innerHTML = ranking.attention.length
-      ? ranking.attention.map((r, i) => formatRankingLine(r, i)).join("")
-      : '<li class="text-muted small">Nenhum alerta</li>';
+  function expandHtmlMotoboy(row) {
+    const ult = row.ultima_entrega
+      ? Op.fmtUltimaEntrega
+        ? Op.fmtUltimaEntrega(row.ultima_entrega, new Date()).text
+        : row.ultima_entrega
+      : "Não disponível";
+    const mid = row.motoboy_id;
+    const data = (qs("#flt-data") && qs("#flt-data").value) || todayYMD();
+    return (
+      compositionBanner(row) +
+      `<div class="acom-detailgrid">` +
+      detailCard("Pedidos atribuídos", row.pedidos ?? 0, "neutral", registrosUrl({ motoboyId: mid, data })) +
+      detailCard("Em rota", row.em_rota ?? 0, "blue", registrosUrl({ status: "saiu", motoboyId: mid, data })) +
+      detailCard("Entregues", row.entregues ?? 0, "green", registrosUrl({ status: "entregue", motoboyId: mid, data })) +
+      detailCard(
+        "Ocorrências",
+        row.ausente_ou_ocorrencias ?? 0,
+        "red",
+        registrosUrl({ status: "ausente", motoboyId: mid, data })
+      ) +
+      `</div>` +
+      `<div class="acom-minirows">` +
+      `<span>${rotaChip(row)}</span>` +
+      `<span>Região predominante: ${escapeHtml(labelRegiao(row.cep_predominante))}</span>` +
+      `<span>Última entrega: ${escapeHtml(ult)}</span>` +
+      `<span class="acom-muted">Região = 3 primeiros dígitos do CEP de destino</span>` +
+      `</div>`
+    );
   }
 
-  function renderStatusBadge(row, now) {
-    const status = Op.deriveStatus ? Op.deriveStatus(row, now) : { key: "em_andamento", label: "Em andamento" };
-    const cls = Op.statusBadgeClass ? Op.statusBadgeClass(status.key) : "acom-badge";
-    return `<span class="${cls}">${escapeHtml(status.label)}</span>`;
-  }
-
-  function renderSlaBadge(row) {
-    if (row.sla == null) return "—";
-    const cls = Op.slaBadgeClass ? Op.slaBadgeClass(row.sla) : "acom-sla-badge";
-    return `<span class="${cls}">${Op.fmtSLA(row.sla)}</span>`;
-  }
-
-  function renderUltimaCell(row, now) {
-    const ult = Op.fmtUltimaEntrega ? Op.fmtUltimaEntrega(row.ultima_entrega, now) : { text: "—", tier: "neutral" };
-    return `<span class="acom-ultima acom-ultima--${ult.tier}">${escapeHtml(ult.text)}</span>`;
+  function expandHtmlRegiao(row) {
+    const resumo = Array.isArray(row.responsaveis_resumo) ? row.responsaveis_resumo : [];
+    const chips =
+      resumo.length > 0
+        ? resumo
+            .map(
+              (r) =>
+                `<span>${escapeHtml(r.motoboy_nome || "Motoboy")} · ${r.pedidos || 0} pacotes</span>`
+            )
+            .join("")
+        : "<span>Nenhum motoboy identificado</span>";
+    return (
+      compositionBanner(row) +
+      `<div class="acom-detailgrid">` +
+      detailCard("Pacotes na região", row.pedidos ?? 0, "neutral") +
+      detailCard("Em rota", row.em_rota ?? 0, "blue") +
+      detailCard("Entregues", row.entregues ?? 0, "green") +
+      detailCard("Ocorrências", row.ausente_ou_ocorrencias ?? 0, "red") +
+      detailCard("Motoboys na região", row.responsaveis ?? 0, "neutral") +
+      `</div>` +
+      `<div class="acom-minirows">${chips}</div>`
+    );
   }
 
   function renderTable(items) {
     const tbody = qs("#tbody-acompanhamento");
     if (!tbody) return;
-
     const now = new Date();
+    const colSpan = agrupar === "regiao" ? 9 : 9;
 
     if (!items || items.length === 0) {
       tbody.innerHTML =
-        `<tr><td colspan="${TABLE_COLSPAN}" class="text-center text-muted py-4">Nenhum registro para os filtros selecionados.</td></tr>`;
+        `<tr><td colspan="${colSpan}" style="text-align:center;padding:38px;color:#8191a7">Nenhum registro para os filtros selecionados.</td></tr>`;
       return;
     }
 
-    const rows = items
+    if (agrupar === "regiao") {
+      tbody.innerHTML = items
+        .map((r) => {
+          const key = rowKey(r);
+          const prefix = r.regiao || "SEM_CEP";
+          const prog = progressParts(r);
+          const expanded =
+            expandedKey === key
+              ? `<tr class="acom-detailrow"><td colspan="${colSpan}">${expandHtmlRegiao(r)}</td></tr>`
+              : "";
+          return (
+            `<tr data-row-key="${escapeHtml(key)}">` +
+            `<td><strong style="font-size:15px">${escapeHtml(labelRegiao(prefix))}</strong>` +
+            `<div class="acom-secondary">${escapeHtml(secondaryRegiao(prefix))}</div></td>` +
+            `<td><strong>${r.pedidos}</strong></td>` +
+            `<td>${r.entregues}</td>` +
+            `<td>${r.em_rota}</td>` +
+            `<td>${r.ausente_ou_ocorrencias ?? 0}</td>` +
+            `<td>${r.responsaveis ?? 0}</td>` +
+            `<td>${prog.html}</td>` +
+            `<td>${statusBadge(r, now)}</td>` +
+            `<td><button type="button" class="acom-btn-ghost acom-btn-detalhe" data-row-key="${escapeHtml(key)}">Detalhes ↗</button></td>` +
+            `</tr>${expanded}`
+          );
+        })
+        .join("");
+      return;
+    }
+
+    tbody.innerHTML = items
       .map((r) => {
-        const data = fmtData(r.data);
-        const distTempo = r.distancia_tempo || "—";
-        const rowClass = Op.rowHighlightClass ? Op.rowHighlightClass(r, now) : "";
-        const motoboyId = r.motoboy_id != null ? String(r.motoboy_id) : "";
+        const key = rowKey(r);
+        const cep = r.cep_predominante || "SEM_CEP";
+        const prog = progressParts(r);
+        const motivo = Op.motivoCobranca ? Op.motivoCobranca(r, now) : null;
+        const secondary = motivo
+          ? motivo.phrase
+          : `${fmtData(r.data)} · ${Op.rotaStatusLabel ? Op.rotaStatusLabel(Op.rotaStatusKey(r)) : (r.rota || "Sem rota")}`;
+        const expanded =
+          expandedKey === key
+            ? `<tr class="acom-detailrow"><td colspan="${colSpan}">${expandHtmlMotoboy(r)}</td></tr>`
+            : "";
         return (
-          `<tr class="acom-row-clickable ${rowClass}" data-motoboy-id="${escapeHtml(motoboyId)}" role="button" tabindex="0">` +
-          `<td>${data}</td>` +
-          `<td>${escapeHtml(r.motoboy_nome || "")}</td>` +
-          `<td class="text-center">${renderStatusBadge(r, now)}</td>` +
-          `<td class="text-center">${r.pedidos}</td>` +
-          `<td class="text-center">${r.entregues}</td>` +
-          `<td class="text-center">${r.em_rota}</td>` +
-          `<td class="text-center">${r.ausente_ou_ocorrencias}</td>` +
-          `<td class="text-center">${escapeHtml(r.rota || "SEM ROTA")}</td>` +
-          `<td class="text-center">${escapeHtml(distTempo)}</td>` +
-          `<td class="text-center">${renderUltimaCell(r, now)}</td>` +
-          `<td class="text-center">${renderSlaBadge(r)}</td>` +
-          "</tr>"
+          `<tr data-row-key="${escapeHtml(key)}">` +
+          `<td><strong>${escapeHtml(r.motoboy_nome || "")}</strong>` +
+          `<div class="acom-secondary">${escapeHtml(secondary)}</div>` +
+          `<div class="acom-secondary">${rotaChip(r)}</div></td>` +
+          `<td><strong>${escapeHtml(labelRegiao(cep))}</strong></td>` +
+          `<td>${r.pedidos}</td>` +
+          `<td>${r.entregues}</td>` +
+          `<td>${r.em_rota}</td>` +
+          `<td>${r.ausente_ou_ocorrencias ?? 0}</td>` +
+          `<td>${prog.html}</td>` +
+          `<td>${statusBadge(r, now)}</td>` +
+          `<td><button type="button" class="acom-btn-ghost acom-btn-detalhe" data-row-key="${escapeHtml(key)}">Detalhes ↗</button></td>` +
+          `</tr>${expanded}`
         );
       })
       .join("");
-
-    tbody.innerHTML = rows;
   }
 
   function renderTableView() {
-    const filtered = Op.applyQuickFilter
-      ? Op.applyQuickFilter(cachedItems, activeQuickFilter, new Date())
-      : cachedItems;
+    const filtered = applyClientFilters(cachedItems);
     renderTable(filtered);
     updatePagerInfo(filtered.length, cachedItems.length);
   }
 
   function indexCachedItems(items) {
-    cachedItemsById = {};
+    cachedItemsByKey = {};
     (items || []).forEach((row) => {
-      if (row && row.motoboy_id != null) {
-        cachedItemsById[String(row.motoboy_id)] = row;
-      }
+      cachedItemsByKey[rowKey(row)] = row;
     });
-  }
-
-  function renderOperationalPanels(items) {
-    cachedItems = items || [];
-    indexCachedItems(cachedItems);
-    renderAlerts(cachedItems);
-    renderRanking(cachedItems);
-    renderTableView();
-  }
-
-  function openMotoboyDetail(row) {
-    if (!row) return;
-    selectedDetailRow = row;
-    const now = new Date();
-    const status = Op.deriveStatus ? Op.deriveStatus(row, now) : { key: "em_andamento", label: "Em andamento" };
-    const ult = Op.fmtUltimaEntrega ? Op.fmtUltimaEntrega(row.ultima_entrega, now) : { text: "—", tier: "neutral" };
-    const body = qs("#ocMotoboyDetailBody");
-    const title = qs("#ocMotoboyDetailLabel");
-    if (title) title.textContent = row.motoboy_nome || "Detalhe do motoboy";
-
-    if (body) {
-      body.innerHTML =
-        `<dl class="row mb-0">` +
-        `<dt class="col-sm-5">Data</dt><dd class="col-sm-7">${escapeHtml(fmtData(row.data))}</dd>` +
-        `<dt class="col-sm-5">Pedidos</dt><dd class="col-sm-7">${row.pedidos ?? 0}</dd>` +
-        `<dt class="col-sm-5">Entregues</dt><dd class="col-sm-7">${row.entregues ?? 0}</dd>` +
-        `<dt class="col-sm-5">Em rota</dt><dd class="col-sm-7">${row.em_rota ?? 0}</dd>` +
-        `<dt class="col-sm-5">Ocorrências</dt><dd class="col-sm-7">${row.ausente_ou_ocorrencias ?? 0}</dd>` +
-        `<dt class="col-sm-5">SLA</dt><dd class="col-sm-7">${renderSlaBadge(row)}</dd>` +
-        `<dt class="col-sm-5">Última entrega</dt><dd class="col-sm-7"><span class="acom-ultima acom-ultima--${ult.tier}">${escapeHtml(ult.text)}</span></dd>` +
-        `<dt class="col-sm-5">Rota</dt><dd class="col-sm-7">${escapeHtml(row.rota || "SEM ROTA")}</dd>` +
-        `<dt class="col-sm-5">Distância / Tempo</dt><dd class="col-sm-7">${escapeHtml(row.distancia_tempo || "—")}</dd>` +
-        `<dt class="col-sm-5">Status</dt><dd class="col-sm-7">${renderStatusBadge(row, now)}</dd>` +
-        `</dl>`;
-    }
-
-    if (!detailOffcanvas && window.bootstrap) {
-      const el = qs("#ocMotoboyDetail");
-      if (el) detailOffcanvas = new window.bootstrap.Offcanvas(el);
-    }
-    detailOffcanvas?.show();
-  }
-
-  function updateMonitorCards(data) {
-    const set = (id, val) => {
-      const el = qs("#" + id);
-      if (el) el.textContent = val;
-    };
-    set("monitor-entregador", data?.motoboy_nome || "Motoboy selecionado");
-    set("monitor-total", String(data?.pendentes_hoje ?? 0));
-    set("monitor-shopee", String(data?.sum_shopee ?? 0));
-    set("monitor-ml", String(data?.sum_mercado ?? 0));
-    set("monitor-avulso", String(data?.sum_avulso ?? 0));
-  }
-
-  function setMonitorEmptyState(show, text) {
-    const empty = qs("#monitor-empty-state");
-    if (!empty) return;
-    if (text) empty.textContent = text;
-    empty.classList.toggle("d-none", !show);
   }
 
   function updatePagerInfo(filteredCount, totalCount) {
@@ -362,269 +617,283 @@
     if (!el) return;
     const total = totalCount != null ? totalCount : filteredCount;
     if (filteredCount === 0) {
-      el.textContent = total > 0 ? `Exibindo 0 a 0 de ${total} registros (filtrado)` : "Exibindo 0 a 0 de 0 registros";
+      el.textContent =
+        total > 0
+          ? `0 agrupamentos exibidos (filtrado de ${total})`
+          : "0 agrupamentos exibidos";
     } else if (filteredCount === total) {
-      el.textContent = `Exibindo 1 a ${filteredCount} de ${filteredCount} registros`;
+      el.textContent = `${filteredCount} agrupamentos exibidos`;
     } else {
-      el.textContent = `Exibindo 1 a ${filteredCount} de ${total} registros (filtrado)`;
+      el.textContent = `${filteredCount} agrupamentos exibidos (filtrado de ${total})`;
     }
   }
 
-  async function loadMotoboys() {
-    const select = qs("#flt-motoboy");
-    const selectMonitor = qs("#flt-motoboy-monitor");
-    if (!select) return;
-    try {
-      const list = await fetchWithCreds(API_MOTOBOYS);
-      const listNorm = (typeof window.normalizePersonList === "function")
-        ? window.normalizePersonList(Array.isArray(list) ? list : [])
-        : (Array.isArray(list) ? list : []).slice().sort((a, b) => {
-            const va = a?.id_motoboy != null ? a.id_motoboy : a?.id;
-            const vb = b?.id_motoboy != null ? b.id_motoboy : b?.id;
-            const la = String(a?.nome || `Motoboy ${va || ""}`);
-            const lb = String(b?.nome || `Motoboy ${vb || ""}`);
-            return la.localeCompare(lb, "pt-BR", { sensitivity: "base" });
-          });
+  function openDrawer(row) {
+    if (!row) return;
+    const isRegiao = agrupar === "regiao";
+    const title = qs("#ocAcomDetailLabel");
+    const sub = qs("#ocAcomDetailSub");
+    const eyebrow = qs("#ocAcomDetailEyebrow");
+    const body = qs("#ocAcomDetailBody");
+    const now = new Date();
+    const motivo = !isRegiao && Op.motivoCobranca ? Op.motivoCobranca(row, now) : null;
 
-      const uniqueByNome = new Map();
-      listNorm.forEach((m) => {
-        const val = m?.id_motoboy != null ? m.id_motoboy : m?.id;
-        const labelRaw = String(m?.nome || `Motoboy ${val || ""}`);
-        const label = (typeof window.formatPersonName === "function")
-          ? window.formatPersonName(labelRaw)
-          : labelRaw;
-        const key = (typeof window.personNameKey === "function")
-          ? window.personNameKey(label)
-          : normalizeNomeKey(label);
-        if (!key || uniqueByNome.has(key)) return;
-        uniqueByNome.set(key, { ...m, nome: label });
-      });
+    if (eyebrow) eyebrow.textContent = isRegiao ? "Detalhes por região" : "Cobrança do dia";
+    if (title) {
+      title.textContent = isRegiao
+        ? "Região " + labelRegiao(row.regiao)
+        : row.motoboy_nome || "Motoboy";
+    }
+    if (sub) {
+      sub.textContent = motivo
+        ? motivo.phrase
+        : isRegiao
+          ? "Pacotes na faixa de CEP"
+          : (Op.rotaStatusLabel ? Op.rotaStatusLabel(Op.rotaStatusKey(row)) : "Resumo operacional");
+    }
 
-      const opts = Array.from(uniqueByNome.values())
-        .map((m) => {
-          const val = m.id_motoboy != null ? m.id_motoboy : m.id;
-          const label = m.nome || `Motoboy ${val}`;
-          return `<option value="${escapeHtml(String(val))}">${escapeHtml(label)}</option>`;
-        })
-        .join("");
-      select.innerHTML = '<option value="">(Todos)</option>' + opts;
-      if (selectMonitor) {
-        selectMonitor.innerHTML = '<option value="">Motoboy obrigatório</option>' + opts;
-      }
-    } catch (e) {
-      console.warn("Acompanhamento: falha ao carregar motoboys", e);
+    if (body) {
+      body.innerHTML = isRegiao ? expandHtmlRegiao(row) : expandHtmlMotoboy(row);
+    }
+
+    const el = qs("#ocAcomDetail");
+    if (el && window.bootstrap && bootstrap.Offcanvas) {
+      bootstrap.Offcanvas.getOrCreateInstance(el).show();
     }
   }
 
   async function refresh() {
-    const filters = getFilters();
-    const params = new URLSearchParams({ data: filters.data });
-    if (filters.motoboy_id) params.set("motoboy_id", filters.motoboy_id);
+    const dataEl = qs("#flt-data");
+    const data = (dataEl && dataEl.value) || todayYMD();
+    const params = new URLSearchParams({ data, agrupar });
+    // Filtro de região no servidor só na visão regional (prefixo exato / SEM_CEP)
+    if (agrupar === "regiao" && regiaoFilter) {
+      params.set("regiao", regiaoFilter);
+    }
 
     const tbody = qs("#tbody-acompanhamento");
     if (tbody) {
-      tbody.innerHTML = `<tr><td colspan="${TABLE_COLSPAN}" class="text-center text-muted py-4">Carregando...</td></tr>`;
+      tbody.innerHTML =
+        '<tr><td colspan="9" class="text-center text-muted py-4">Carregando...</td></tr>';
     }
 
     try {
-      const data = await fetchWithCreds(`${API_ACOMP}?${params}`);
-      const items = data.items || [];
-      const totais = data.totais || {};
-
-      updateKPIs(totais);
-      renderOperationalPanels(items);
+      const payload = await fetchWithCreds(`${API_ACOMP}?${params}`);
+      cachedItems = payload.items || [];
+      cachedTotais = payload.totais || {};
+      indexCachedItems(cachedItems);
+      updateKPIs(cachedTotais);
+      // Triagem e chips usam sempre a visão por motoboy para as contagens de frota
+      if (agrupar === "motoboy") {
+        updateTriagem(cachedItems);
+        populateRegiaoSelect(cachedItems);
+      } else {
+        populateRegiaoSelect(cachedItems);
+        // Mantém títulos de triagem coerentes: busca snapshot motoboy em paralelo leve
+        fetchWithCreds(
+          `${API_ACOMP}?${new URLSearchParams({ data, agrupar: "motoboy" })}`
+        )
+          .then((snap) => updateTriagem(snap.items || []))
+          .catch(() => updateTriagem([]));
+      }
+      renderTableView();
     } catch (e) {
       cachedItems = [];
-      cachedItemsById = {};
+      cachedItemsByKey = {};
+      cachedTotais = {};
       if (tbody) {
-        tbody.innerHTML =
-          `<tr><td colspan="${TABLE_COLSPAN}" class="text-center text-danger py-4">Erro ao carregar: ${escapeHtml(e.message)}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" class="text-center text-danger py-4">Erro ao carregar: ${escapeHtml(
+          e.message
+        )}</td></tr>`;
       }
-      qs("#operational-alerts") && (qs("#operational-alerts").innerHTML = "");
-      qs("#operational-ranking")?.classList.add("d-none");
+      updateKPIs({
+        entradas: 0,
+        saidas: 0,
+        entregues: 0,
+        em_rota: 0,
+        aguardando_saida: 0,
+        outras_situacoes: 0,
+      });
+      updateTriagem([]);
       updatePagerInfo(0, 0);
-      updateKPIs({ pedidos: 0, entregues: 0, em_rota: 0, ausente_ou_ocorrencias: 0, sla: null });
     }
   }
 
-  async function refreshSaidasDia() {
-    const filters = getFilters();
-    if (!filters.motoboy_id) {
-      updateMonitorCards({
-        motoboy_nome: "Selecione o motoboy",
-        pendentes_hoje: 0,
-        sum_shopee: 0,
-        sum_mercado: 0,
-        sum_avulso: 0,
-      });
-      setMonitorEmptyState(true, "Selecione um motoboy para visualizar os pendentes de hoje.");
+  function exportCsv() {
+    const rows = applyClientFilters(cachedItems);
+    if (!rows.length) {
+      window.alert("Nenhum registro para exportar.");
       return;
     }
-
-    setMonitorEmptyState(false);
-    const params = new URLSearchParams({
-      data: todayYMD(),
-      motoboy_id: String(filters.motoboy_id),
-    });
-    try {
-      const data = await fetchWithCreds(`${API_SAIDAS_DIA}?${params}`);
-      updateMonitorCards(data || {});
-    } catch (e) {
-      updateMonitorCards({
-        motoboy_nome: "Erro ao carregar",
-        pendentes_hoje: 0,
-        sum_shopee: 0,
-        sum_mercado: 0,
-        sum_avulso: 0,
-      });
-      setMonitorEmptyState(true, `Erro ao carregar: ${e.message || "falha na consulta"}`);
-    }
-  }
-
-  function refreshCurrentView() {
-    if (getCurrentView() === "saidas-dia") {
-      refreshSaidasDia();
-      return;
-    }
-    refresh();
-  }
-
-  function countActiveFilters() {
-    const motoboyEl = qs("#flt-motoboy");
-    let n = 0;
-    if (getCurrentView() === "acompanhamento" && motoboyEl && motoboyEl.value) n += 1;
-    return n;
-  }
-
-  function updateFiltrosBadge() {
-    const badge = qs("#filtrosContador");
-    if (!badge) return;
-    const n = countActiveFilters();
-    if (n > 0) {
-      badge.textContent = n;
-      badge.classList.remove("d-none");
+    let header;
+    let lines;
+    if (agrupar === "regiao") {
+      header = ["regiao", "pacotes", "entregues", "em_rota", "ocorrencias", "responsaveis", "sla", "pct_d0", "pct_d1"];
+      lines = rows.map((r) =>
+        [
+          r.regiao || "SEM_CEP",
+          r.pedidos,
+          r.entregues,
+          r.em_rota,
+          r.ausente_ou_ocorrencias ?? 0,
+          r.responsaveis ?? 0,
+          r.sla ?? "",
+          r.pct_d0 ?? "",
+          r.pct_d1 ?? "",
+        ].join(";")
+      );
     } else {
-      badge.classList.add("d-none");
+      header = [
+        "data",
+        "motoboy",
+        "cep_predominante",
+        "pedidos",
+        "entregues",
+        "em_rota",
+        "ocorrencias",
+        "rota_status",
+        "sla",
+        "pct_d0",
+        "pct_d1",
+      ];
+      lines = rows.map((r) =>
+        [
+          r.data || "",
+          `"${String(r.motoboy_nome || "").replace(/"/g, '""')}"`,
+          r.cep_predominante || "",
+          r.pedidos,
+          r.entregues,
+          r.em_rota,
+          r.ausente_ou_ocorrencias ?? 0,
+          r.rota_status || r.rota || "",
+          r.sla ?? "",
+          r.pct_d0 ?? "",
+          r.pct_d1 ?? "",
+        ].join(";")
+      );
     }
+    const blob = new Blob([[header.join(";"), ...lines].join("\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const data = (qs("#flt-data") && qs("#flt-data").value) || todayYMD();
+    a.href = url;
+    a.download = `acompanhamento_${agrupar}_${data}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
-  function scrollToTable() {
-    qs("#tbl-acompanhamento")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  function scrollToWorkspace() {
+    qs(".acom-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function bindOperationalEvents() {
+  function bindEvents() {
+    qs("#btnAgruparMotoboy")?.addEventListener("click", () => {
+      setAgrupar("motoboy");
+      refresh();
+    });
+    qs("#btnAgruparRegiao")?.addEventListener("click", () => {
+      setAgrupar("regiao");
+      refresh();
+    });
+
+    qs("#btnAtualizar")?.addEventListener("click", () => refresh());
+    qs("#btnExportarAcomp")?.addEventListener("click", () => exportCsv());
+    qs("#flt-data")?.addEventListener("change", () => refresh());
+
+    qs("#flt-busca")?.addEventListener("input", (ev) => {
+      searchQuery = String(ev.target.value || "").trim();
+      renderTableView();
+    });
+    qs("#flt-regiao")?.addEventListener("change", (ev) => {
+      regiaoFilter = String(ev.target.value || "");
+      if (agrupar === "regiao") refresh();
+      else renderTableView();
+    });
+    qs("#flt-sort")?.addEventListener("change", (ev) => {
+      sortMode = String(ev.target.value || "alerta");
+      renderTableView();
+    });
+    qs("#btnFiltroLimpar")?.addEventListener("click", () => {
+      const busca = qs("#flt-busca");
+      const reg = qs("#flt-regiao");
+      const sort = qs("#flt-sort");
+      if (busca) busca.value = "";
+      if (reg) reg.value = "";
+      if (sort) sort.value = "alerta";
+      searchQuery = "";
+      regiaoFilter = "";
+      sortMode = "alerta";
+      setQuickFilter("todos");
+      if (agrupar === "regiao") refresh();
+      else renderTableView();
+    });
+
     qsa(".acom-quick-filter").forEach((btn) => {
       btn.addEventListener("click", () => {
         setQuickFilter(btn.getAttribute("data-filter") || "todos");
       });
     });
 
-    qs("#operational-alerts")?.addEventListener("click", (ev) => {
-      const btn = ev.target.closest("[data-alert-filter]");
+    qs("#triagem-grid")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-triagem]");
       if (!btn) return;
-      setQuickFilter(btn.getAttribute("data-alert-filter"));
-      scrollToTable();
-    });
-
-    function handleRankingClick(ev) {
-      const item = ev.target.closest("[data-motoboy-id]");
-      if (!item) return;
-      const id = item.getAttribute("data-motoboy-id");
-      const row = cachedItemsById[id];
-      if (!row) return;
-      if (item.closest("#ranking-attention")) {
-        if ((row.entregues || 0) === 0) setQuickFilter("sem_entrega");
-        else setQuickFilter("criticos");
-        scrollToTable();
+      const kind = btn.getAttribute("data-triagem");
+      if (kind === "regiao") {
+        setAgrupar("regiao");
+        const reg = qs("#flt-regiao");
+        if (reg) reg.value = "";
+        regiaoFilter = "";
+        sortMode = "volume";
+        const sort = qs("#flt-sort");
+        if (sort) sort.value = "volume";
+        setQuickFilter("todos");
+        refresh().then(() => scrollToWorkspace());
         return;
       }
-      openMotoboyDetail(row);
-    }
-
-    qs("#ranking-top")?.addEventListener("click", handleRankingClick);
-    qs("#ranking-attention")?.addEventListener("click", handleRankingClick);
-
-    qs("#tbody-acompanhamento")?.addEventListener("click", (ev) => {
-      const tr = ev.target.closest("tr[data-motoboy-id]");
-      if (!tr) return;
-      const id = tr.getAttribute("data-motoboy-id");
-      const row = cachedItemsById[id];
-      if (row) openMotoboyDetail(row);
+      setAgrupar("motoboy");
+      if (kind === "sem_entrega") {
+        setQuickFilter("sem_entrega");
+      } else if (kind === "sem_rota") {
+        setQuickFilter("sem_rota");
+      } else if (kind === "com_ocorrencia") {
+        setQuickFilter("com_ocorrencia");
+      } else if (kind === "carga") {
+        setQuickFilter("carga_alta");
+      } else {
+        sortMode = "volume";
+        const sort = qs("#flt-sort");
+        if (sort) sort.value = "volume";
+        setQuickFilter("todos");
+      }
+      refresh().then(() => scrollToWorkspace());
     });
 
-    qs("#btnDetailVerFiltro")?.addEventListener("click", () => {
-      if (!selectedDetailRow || selectedDetailRow.motoboy_id == null) return;
-      const motoboyEl = qs("#flt-motoboy");
-      if (motoboyEl) motoboyEl.value = String(selectedDetailRow.motoboy_id);
-      detailOffcanvas?.hide();
-      updateFiltrosBadge();
-      refresh();
+    qs("#tbody-acompanhamento")?.addEventListener("click", (ev) => {
+      const det = ev.target.closest(".acom-btn-detalhe");
+      if (det) {
+        ev.stopPropagation();
+        const key = det.getAttribute("data-row-key");
+        const row = cachedItemsByKey[key];
+        if (row) openDrawer(row);
+        return;
+      }
+      const tr = ev.target.closest("tr[data-row-key]");
+      if (!tr || tr.classList.contains("acom-detailrow")) return;
+      const key = tr.getAttribute("data-row-key");
+      expandedKey = expandedKey === key ? null : key;
+      renderTableView();
     });
   }
 
   function init() {
     const fltData = qs("#flt-data");
-    if (fltData && !fltData.value) {
-      fltData.value = todayYMD();
-    }
-
-    bindOperationalEvents();
+    if (fltData && !fltData.value) fltData.value = todayYMD();
+    setAgrupar(getAgruparStored(), { persist: false, renderOnly: true });
     setQuickFilter("todos");
-
-    loadMotoboys().then(() => {
-      updateFiltrosBadge();
-      setCurrentView(getCurrentView());
-      refreshCurrentView();
-    });
-
-    qs("#btnViewSaidasDia")?.addEventListener("click", () => {
-      setCurrentView("saidas-dia");
-      refreshCurrentView();
-    });
-    qs("#btnViewAcompanhamento")?.addEventListener("click", () => {
-      setCurrentView("acompanhamento");
-      refreshCurrentView();
-    });
-
-    qs("#btnAtualizar")?.addEventListener("click", () => refreshCurrentView());
-    fltData?.addEventListener("change", () => {
-      if (getCurrentView() === "acompanhamento") refresh();
-    });
-
-    qs("#btnFiltroAplicar")?.addEventListener("click", () => {
-      updateFiltrosBadge();
-      refreshCurrentView();
-      const dd = qs("#btnFiltrosIcon")?.closest(".dropdown");
-      if (dd) {
-        const bsDropdown = window.bootstrap?.Dropdown?.getInstance(dd.querySelector("[data-bs-toggle=dropdown]"));
-        if (bsDropdown) bsDropdown.hide();
-      }
-    });
-
-    qs("#btnFiltroLimpar")?.addEventListener("click", () => {
-      const motoboyEl = qs("#flt-motoboy");
-      if (motoboyEl) motoboyEl.value = "";
-      updateFiltrosBadge();
-      refreshCurrentView();
-      const dd = qs("#btnFiltrosIcon")?.closest(".dropdown");
-      if (dd) {
-        const bsDropdown = window.bootstrap?.Dropdown?.getInstance(dd.querySelector("[data-bs-toggle=dropdown]"));
-        if (bsDropdown) bsDropdown.hide();
-      }
-    });
-
-    qs("#btnFiltroCancelar")?.addEventListener("click", () => {
-      const dd = qs("#btnFiltrosIcon")?.closest(".dropdown");
-      if (dd) {
-        const bsDropdown = window.bootstrap?.Dropdown?.getInstance(dd.querySelector("[data-bs-toggle=dropdown]"));
-        if (bsDropdown) bsDropdown.hide();
-      }
-    });
-
-    qs("#flt-motoboy-monitor")?.addEventListener("change", () => {
-      if (getCurrentView() !== "saidas-dia") return;
-      refreshSaidasDia();
-    });
+    bindEvents();
+    refresh();
   }
 
   if (document.readyState === "loading") {

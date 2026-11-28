@@ -71,8 +71,110 @@
     return mins > INACTIVE_MINUTES;
   }
 
+  function compositionParts(row) {
+    var pedidos = Number(row && row.pedidos) || 0;
+    var entregues = Number(row && row.entregues) || 0;
+    var ocorrencias = Number(row && row.ausente_ou_ocorrencias) || 0;
+    var emAberto = Math.max(0, pedidos - entregues - ocorrencias);
+    var pct = function (n) {
+      return pedidos > 0 ? Math.round((100 * n) / pedidos) : 0;
+    };
+    return {
+      pedidos: pedidos,
+      entregues: entregues,
+      ocorrencias: ocorrencias,
+      emAberto: emAberto,
+      pctEntregue: pct(entregues),
+      pctOcorrencia: pct(ocorrencias),
+      pctEmAberto: pct(emAberto),
+    };
+  }
+
+  function isFinalizadoCompleto(row) {
+    var c = compositionParts(row);
+    return c.pedidos > 0 && c.entregues === c.pedidos && c.ocorrencias === 0 && c.emAberto === 0;
+  }
+
+  function rotaStatusKey(row) {
+    var raw = row && (row.rota_status || row.rota);
+    if (!raw) return "sem_rota";
+    var s = String(raw).trim().toLowerCase();
+    if (s === "ativa" || s === "em rota no rotevo") return "ativa";
+    if (s === "preparando" || s === "rota preparada") return "preparando";
+    if (s === "finalizada" || s === "rota finalizada") return "finalizada";
+    if (s === "cancelada") return "cancelada";
+    if (s === "sem_rota" || s === "sem rota" || s === "sem rota ativa" || s.indexOf("não preparou") >= 0) {
+      return "sem_rota";
+    }
+    if (s === "rota" || s === "ativa") return s === "ativa" ? "ativa" : "preparando";
+    return "sem_rota";
+  }
+
+  function rotaStatusLabel(key) {
+    switch (key) {
+      case "ativa":
+        return "Em rota no Rotevo";
+      case "preparando":
+        return "Rota preparada";
+      case "finalizada":
+        return "Rota finalizada";
+      case "cancelada":
+        return "Rota cancelada";
+      default:
+        return "Não preparou rota no Rotevo";
+    }
+  }
+
+  function motivoCobranca(row, now) {
+    if (!row || !(row.pedidos > 0)) return null;
+    if (isFinalizadoCompleto(row)) return null;
+    var entregues = row.entregues || 0;
+    var emRota = row.em_rota || 0;
+    var ocorrencias = row.ausente_ou_ocorrencias || 0;
+    var pedidos = row.pedidos || 0;
+    var rotaKey = rotaStatusKey(row);
+
+    if (entregues === 0) {
+      return {
+        key: "sem_entrega",
+        filter: "sem_entrega",
+        phrase: "Saiu com " + pedidos + " pedido" + (pedidos === 1 ? "" : "s") + " e não entregou nenhum",
+      };
+    }
+    if (rotaKey === "sem_rota") {
+      return {
+        key: "sem_rota",
+        filter: "sem_rota",
+        phrase: "Não preparou rota e tem " + pedidos + " pedido" + (pedidos === 1 ? "" : "s"),
+      };
+    }
+    if (emRota > 0 && isInactive(row, now)) {
+      return {
+        key: "parado",
+        filter: "inativo",
+        phrase: emRota + " ainda na rua e a última entrega parou",
+      };
+    }
+    if (emRota === 0 && ocorrencias > 0) {
+      return {
+        key: "com_ocorrencia",
+        filter: "com_ocorrencia",
+        phrase: ocorrencias + " ocorrência" + (ocorrencias === 1 ? "" : "s") + " em " + pedidos + " saídas",
+      };
+    }
+    if (emRota >= 50) {
+      return {
+        key: "carga_alta",
+        filter: "carga_alta",
+        phrase: emRota + " pacotes em rota — carga elevada",
+      };
+    }
+    return null;
+  }
+
   function isCritico(row, now) {
     if (!row) return false;
+    if (motivoCobranca(row, now)) return true;
     if ((row.entregues || 0) === 0) return true;
     var sla = row.sla != null ? Number(row.sla) : null;
     if (sla != null && sla < SLA_CRITICAL) return true;
@@ -82,36 +184,47 @@
   function deriveStatus(row, now) {
     var entregues = row.entregues || 0;
     var emRota = row.em_rota || 0;
+    var ocorrencias = row.ausente_ou_ocorrencias || 0;
+    var motivo = motivoCobranca(row, now);
 
-    if (entregues === 0) {
-      return { key: "sem_entrega", label: "Sem entrega" };
+    if (entregues === 0 && (row.pedidos || 0) > 0) {
+      return { key: "sem_entrega", label: "Sem entrega", motivo: motivo };
     }
-    if (emRota === 0 && entregues > 0) {
-      return { key: "finalizado", label: "Finalizado" };
+    if (isFinalizadoCompleto(row)) {
+      return { key: "finalizado", label: "Finalizado", motivo: null };
     }
-    if (isCritico(row, now)) {
-      return { key: "critico", label: "Crítico" };
+    if (emRota === 0 && ocorrencias > 0) {
+      return { key: "com_ocorrencia", label: "Com ocorrência", motivo: motivo };
+    }
+    if (motivo) {
+      return { key: "critico", label: "Crítico", motivo: motivo };
     }
     if (emRota > 0 && entregues > 0) {
-      return { key: "em_andamento", label: "Em andamento" };
+      return { key: "em_andamento", label: "Em andamento", motivo: null };
     }
-    return { key: "em_andamento", label: "Em andamento" };
+    return { key: "em_andamento", label: "Em andamento", motivo: null };
   }
 
   function matchesQuickFilter(row, filter, now) {
     if (!filter || filter === "todos") return true;
     var entregues = row.entregues || 0;
     var emRota = row.em_rota || 0;
+    var ocorrencias = row.ausente_ou_ocorrencias || 0;
+    var motivo = motivoCobranca(row, now);
 
     switch (filter) {
       case "criticos":
-        return isCritico(row, now);
+        return !!motivo || isCritico(row, now);
       case "sem_entrega":
-        return entregues === 0;
+        return entregues === 0 && (row.pedidos || 0) > 0;
       case "finalizados":
-        return emRota === 0 && entregues > 0;
+        return isFinalizadoCompleto(row);
       case "em_andamento":
         return emRota > 0 && entregues > 0;
+      case "com_ocorrencia":
+        return emRota === 0 && ocorrencias > 0;
+      case "sem_rota":
+        return rotaStatusKey(row) === "sem_rota" && (row.pedidos || 0) > 0;
       case "carga_alta":
         return emRota >= 50;
       case "sla_baixo":
@@ -220,12 +333,10 @@
   function rowHighlightClass(row, now) {
     if (!row) return "";
     var entregues = row.entregues || 0;
-    var sla = row.sla != null ? Number(row.sla) : null;
 
-    if (entregues === 0) return "acom-row--zero";
-    if (sla != null && sla >= 100) return "acom-row--done";
-    if (isCritico(row, now)) return "acom-row--critical";
-    if ((row.em_rota || 0) === 0 && entregues > 0) return "acom-row--finished";
+    if (entregues === 0 && (row.pedidos || 0) > 0) return "acom-row--zero";
+    if (isFinalizadoCompleto(row)) return "acom-row--done";
+    if (motivoCobranca(row, now) || isCritico(row, now)) return "acom-row--critical";
     return "";
   }
 
@@ -243,6 +354,11 @@
     fmtSLA: fmtSLA,
     minutesSince: minutesSince,
     fmtUltimaEntrega: fmtUltimaEntrega,
+    compositionParts: compositionParts,
+    isFinalizadoCompleto: isFinalizadoCompleto,
+    rotaStatusKey: rotaStatusKey,
+    rotaStatusLabel: rotaStatusLabel,
+    motivoCobranca: motivoCobranca,
     deriveStatus: deriveStatus,
     isCritico: isCritico,
     isInactive: isInactive,
