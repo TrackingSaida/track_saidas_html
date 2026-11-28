@@ -200,6 +200,32 @@
   }
 }
 
+/* Sidebar: labels longos (ex. Acompanhamento do Dia) não cortam na largura fixa */
+#navbar-nav .nav-sm > .nav-item > .nav-link {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  white-space: normal;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+  word-break: normal;
+  padding-right: 0.45rem;
+}
+#navbar-nav .nav-sm > .nav-item > .nav-link > i {
+  flex-shrink: 0;
+  margin-top: 0.12rem;
+  margin-right: 0 !important;
+}
+#navbar-nav .menu-link {
+  white-space: normal;
+  line-height: 1.25;
+}
+#navbar-nav .menu-link > span:not(.menu-arrow) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
 /* Cadastro: form dentro do modal não pode empurrar Cancelar/Salvar para fora */
 .modal-content {
   max-height: calc(100vh - 2rem);
