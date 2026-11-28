@@ -57,20 +57,22 @@
             </div>
 
             <div class="acom-prazo" id="kpi-prazo-row" aria-label="Prazo das saídas do dia">
-              <div class="acom-prazo-item">
+              <button type="button" class="acom-prazo-item" data-prazo-filter="d0" aria-pressed="false" title="Filtrar quem entregou no mesmo dia">
                 <label>No mesmo dia (D+0)</label>
                 <strong id="kpi-prazo-d0">0%</strong>
                 <footer id="kpi-prazo-d0-foot">0 de 0 saídas</footer>
-              </div>
-              <div class="acom-prazo-item">
+                <span class="acom-prazo-hint">Clique para ver quem</span>
+              </button>
+              <button type="button" class="acom-prazo-item" data-prazo-filter="d1" aria-pressed="false" title="Filtrar quem tem entrega no dia seguinte">
                 <label>No dia seguinte (D+1)</label>
                 <strong id="kpi-prazo-d1">0%</strong>
                 <footer id="kpi-prazo-d1-foot">Estado: em aberto</footer>
-              </div>
+                <span class="acom-prazo-hint">Clique para ver quem</span>
+              </button>
               <div class="acom-prazo-item">
-                <label>Por serviço · entregues</label>
-                <strong id="kpi-prazo-servicos">—</strong>
-                <footer id="kpi-prazo-servicos-foot">Shopee · ML · Avulso</footer>
+                <label>Por serviço · D+0</label>
+                <div id="kpi-prazo-servicos" class="acom-prazo-servicos" aria-live="polite"></div>
+                <footer id="kpi-prazo-servicos-foot">% entregue no mesmo dia</footer>
               </div>
             </div>
 
@@ -171,6 +173,11 @@
                 <button type="button" class="acom-chip acom-quick-filter" data-filter="com_ocorrencia">Com ocorrência</button>
                 <button type="button" class="acom-chip acom-quick-filter" data-filter="em_andamento">Em andamento</button>
                 <button type="button" class="acom-chip acom-quick-filter" data-filter="finalizados">Finalizados</button>
+              </div>
+
+              <div class="acom-prazo-filter-banner" id="prazo-filter-banner" role="status">
+                <span id="prazo-filter-banner-text">Filtro de prazo ativo</span>
+                <button type="button" id="btnPrazoFilterLimpar">Limpar prazo</button>
               </div>
 
               <div class="acom-sectiontitle">

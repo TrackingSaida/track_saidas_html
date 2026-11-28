@@ -14,6 +14,7 @@
   let agrupar = "motoboy";
   let sortMode = "alerta";
   let activeQuickFilter = "todos";
+  let prazoFilter = "";
   let expandedKey = null;
   let cachedItems = [];
   let cachedItemsByKey = {};
@@ -21,6 +22,9 @@
   let detailOffcanvas = null;
   let searchQuery = "";
   let regiaoFilter = "";
+
+  const LOGO_SHOPEE = "assets/images/canais/shopee.png";
+  const LOGO_ML = "assets/images/canais/mercado-livre.png";
 
   function qs(s) {
     return document.querySelector(s);
@@ -133,6 +137,73 @@
             ? "blue"
             : "amber";
     return `<span class="acom-rota-chip ${cls}">${escapeHtml(label)}</span>`;
+  }
+
+  function prazoChipHtml(row) {
+    if (!row) return "";
+    const hasAny =
+      row.pct_d0 != null ||
+      row.pct_d1 != null ||
+      (row.entregues_d0 || 0) > 0 ||
+      (row.entregues_d1 || 0) > 0 ||
+      !!row.estado_d1;
+    if (!hasAny) return "";
+    const d0 = row.pct_d0 != null ? `${row.pct_d0}%` : "—";
+    let d1;
+    if (row.estado_d1 === "em_aberto" && !(row.entregues_d1 > 0)) {
+      d1 = "em aberto";
+    } else if (row.pct_d1 != null) {
+      d1 = `${row.pct_d1}%`;
+    } else {
+      d1 = "—";
+    }
+    return `<span class="acom-prazo-chip">D+0 ${escapeHtml(String(d0))} · D+1 ${escapeHtml(String(d1))}</span>`;
+  }
+
+  function matchesPrazoFilter(row) {
+    if (!prazoFilter) return true;
+    if (prazoFilter === "d0") return (row.entregues_d0 || 0) > 0;
+    if (prazoFilter === "d1") {
+      if ((row.entregues_d1 || 0) > 0) return true;
+      const c = compositionOf(row);
+      return row.estado_d1 === "em_aberto" && c.emAberto > 0;
+    }
+    return true;
+  }
+
+  function syncPrazoFilterUi() {
+    qsa("[data-prazo-filter]").forEach((btn) => {
+      const kind = btn.getAttribute("data-prazo-filter");
+      const on = prazoFilter === kind;
+      btn.classList.toggle("is-active", on);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    const banner = qs("#prazo-filter-banner");
+    const txt = qs("#prazo-filter-banner-text");
+    if (banner) banner.classList.toggle("is-on", !!prazoFilter);
+    if (txt) {
+      txt.textContent =
+        prazoFilter === "d0"
+          ? "Mostrando quem entregou no mesmo dia (D+0)"
+          : prazoFilter === "d1"
+            ? "Mostrando quem tem entrega / aberto no dia seguinte (D+1)"
+            : "Filtro de prazo ativo";
+    }
+  }
+
+  function setPrazoFilter(kind) {
+    const next = kind === "d0" || kind === "d1" ? kind : "";
+    prazoFilter = prazoFilter === next ? "" : next;
+    syncPrazoFilterUi();
+    renderTableView();
+    if (prazoFilter) scrollToWorkspace();
+  }
+
+  function clearPrazoFilter() {
+    if (!prazoFilter) return;
+    prazoFilter = "";
+    syncPrazoFilterUi();
+    renderTableView();
   }
 
   function statusBadge(row, now) {
@@ -269,14 +340,30 @@
     set("kpi-prazo-d1-foot", `Estado: ${estadoD1Label(estado)} · ${d1} entregues`);
 
     const pps = totais.prazo_por_servico || {};
-    const parts = ["shopee", "mercado_livre", "avulso"].map((k) => {
-      const item = pps[k] || {};
-      const label = k === "mercado_livre" ? "ML" : k === "shopee" ? "Shopee" : "Avulso";
-      const pct = item.pct_d0 != null ? item.pct_d0 : 0;
-      return `${label} ${pct}%`;
-    });
-    set("kpi-prazo-servicos", parts.join(" · "));
-    set("kpi-prazo-servicos-foot", "% entregue no mesmo dia por serviço");
+    const servEl = qs("#kpi-prazo-servicos");
+    if (servEl) {
+      const rows = [
+        { key: "shopee", name: "Shopee", logo: LOGO_SHOPEE },
+        { key: "mercado_livre", name: "Mercado Livre", logo: LOGO_ML },
+        { key: "avulso", name: "Avulso", logo: null },
+      ];
+      servEl.innerHTML = rows
+        .map((row) => {
+          const item = pps[row.key] || {};
+          const pct = item.pct_d0 != null ? item.pct_d0 : 0;
+          const left = row.logo
+            ? `<span class="acom-prazo-servico-left"><img class="acom-prazo-servico-logo" src="${row.logo}" alt="${escapeHtml(row.name)}" title="${escapeHtml(row.name)}" width="22" height="22" /><span class="acom-prazo-servico-name visually-hidden">${escapeHtml(row.name)}</span></span>`
+            : `<span class="acom-prazo-servico-left"><span class="acom-prazo-servico-name">${escapeHtml(row.name)}</span></span>`;
+          return (
+            `<div class="acom-prazo-servico">` +
+            left +
+            `<span class="acom-prazo-servico-pct">${pct}%</span>` +
+            `</div>`
+          );
+        })
+        .join("");
+    }
+    set("kpi-prazo-servicos-foot", "% entregue no mesmo dia");
 
     qsa("[data-registros-status]").forEach((el) => {
       const st = el.getAttribute("data-registros-status");
@@ -411,7 +498,10 @@
   function applyClientFilters(items) {
     const now = new Date();
     let list = (items || []).filter(
-      (r) => matchesSearch(r, searchQuery) && matchesRegiaoFilter(r)
+      (r) =>
+        matchesSearch(r, searchQuery) &&
+        matchesRegiaoFilter(r) &&
+        matchesPrazoFilter(r)
     );
     if (agrupar === "regiao" && activeQuickFilter === "criticos") {
       list = list.filter((r) => (r.pedidos || 0) > 0 && (r.entregues || 0) === 0);
@@ -454,34 +544,26 @@
     return `<div class="acom-micro${toneCls}">${body}</div>`;
   }
 
-  function compositionBanner(row) {
+  function compositionBanner(row, { withMotivo } = { withMotivo: true }) {
     const c = compositionOf(row);
     const prog = progressParts(row);
-    const motivo = Op.motivoCobranca ? Op.motivoCobranca(row, new Date()) : null;
-    const prazoTxt =
-      row.pct_d0 != null
-        ? `${row.pct_d0}% no dia · ${row.estado_d1 === "em_aberto" && !(row.entregues_d1 > 0) ? "D+1 em aberto" : (row.pct_d1 || 0) + "% D+1"}`
-        : "";
+    const motivo =
+      withMotivo && Op.motivoCobranca ? Op.motivoCobranca(row, new Date()) : null;
+    const chip = prazoChipHtml(row);
     return (
       (motivo ? `<div class="acom-cobranca">${escapeHtml(motivo.phrase)}</div>` : "") +
       `<div class="acom-composition">${prog.html}</div>` +
       `<div class="acom-minirows">` +
       `<span>${c.pctEntregue}% entregue · ${c.pctOcorrencia}% ocorrência · ${c.pctEmAberto}% em aberto</span>` +
-      (prazoTxt ? `<span>${escapeHtml(prazoTxt)}</span>` : "") +
+      (chip || "") +
       `</div>`
     );
   }
 
-  function expandHtmlMotoboy(row) {
-    const ult = row.ultima_entrega
-      ? Op.fmtUltimaEntrega
-        ? Op.fmtUltimaEntrega(row.ultima_entrega, new Date()).text
-        : row.ultima_entrega
-      : "Não disponível";
+  function volumesHtmlMotoboy(row) {
     const mid = row.motoboy_id;
     const data = (qs("#flt-data") && qs("#flt-data").value) || todayYMD();
     return (
-      compositionBanner(row) +
       `<div class="acom-detailgrid">` +
       detailCard("Pedidos atribuídos", row.pedidos ?? 0, "neutral", registrosUrl({ motoboyId: mid, data })) +
       detailCard("Em rota", row.em_rota ?? 0, "blue", registrosUrl({ status: "saiu", motoboyId: mid, data })) +
@@ -492,13 +574,35 @@
         "red",
         registrosUrl({ status: "ausente", motoboyId: mid, data })
       ) +
-      `</div>` +
+      `</div>`
+    );
+  }
+
+  function contextoHtmlMotoboy(row) {
+    const ult = row.ultima_entrega
+      ? Op.fmtUltimaEntrega
+        ? Op.fmtUltimaEntrega(row.ultima_entrega, new Date()).text
+        : row.ultima_entrega
+      : "Não disponível";
+    return (
       `<div class="acom-minirows">` +
       `<span>${rotaChip(row)}</span>` +
       `<span>Região predominante: ${escapeHtml(labelRegiao(row.cep_predominante))}</span>` +
       `<span>Última entrega: ${escapeHtml(ult)}</span>` +
       `<span class="acom-muted">Região = 3 primeiros dígitos do CEP de destino</span>` +
       `</div>`
+    );
+  }
+
+  function expandHtmlMotoboy(row) {
+    return compositionBanner(row) + volumesHtmlMotoboy(row) + contextoHtmlMotoboy(row);
+  }
+
+  function drawerHtmlMotoboy(row) {
+    return (
+      `<div class="acom-drawer-section"><h3>Situação</h3>${compositionBanner(row)}</div>` +
+      `<div class="acom-drawer-section"><h3>Volumes</h3>${volumesHtmlMotoboy(row)}</div>` +
+      `<div class="acom-drawer-section"><h3>Contexto</h3>${contextoHtmlMotoboy(row)}</div>`
     );
   }
 
@@ -514,7 +618,7 @@
             .join("")
         : "<span>Nenhum motoboy identificado</span>";
     return (
-      compositionBanner(row) +
+      compositionBanner(row, { withMotivo: false }) +
       `<div class="acom-detailgrid">` +
       detailCard("Pacotes na região", row.pedidos ?? 0, "neutral") +
       detailCard("Em rota", row.em_rota ?? 0, "blue") +
@@ -523,6 +627,31 @@
       detailCard("Motoboys na região", row.responsaveis ?? 0, "neutral") +
       `</div>` +
       `<div class="acom-minirows">${chips}</div>`
+    );
+  }
+
+  function drawerHtmlRegiao(row) {
+    const resumo = Array.isArray(row.responsaveis_resumo) ? row.responsaveis_resumo : [];
+    const chips =
+      resumo.length > 0
+        ? resumo
+            .map(
+              (r) =>
+                `<span>${escapeHtml(r.motoboy_nome || "Motoboy")} · ${r.pedidos || 0} pacotes</span>`
+            )
+            .join("")
+        : "<span>Nenhum motoboy identificado</span>";
+    return (
+      `<div class="acom-drawer-section"><h3>Situação</h3>${compositionBanner(row, { withMotivo: false })}</div>` +
+      `<div class="acom-drawer-section"><h3>Volumes</h3>` +
+      `<div class="acom-detailgrid">` +
+      detailCard("Pacotes na região", row.pedidos ?? 0, "neutral") +
+      detailCard("Em rota", row.em_rota ?? 0, "blue") +
+      detailCard("Entregues", row.entregues ?? 0, "green") +
+      detailCard("Ocorrências", row.ausente_ou_ocorrencias ?? 0, "red") +
+      detailCard("Motoboys na região", row.responsaveis ?? 0, "neutral") +
+      `</div></div>` +
+      `<div class="acom-drawer-section"><h3>Responsáveis</h3><div class="acom-minirows">${chips}</div></div>`
     );
   }
 
@@ -548,10 +677,13 @@
             expandedKey === key
               ? `<tr class="acom-detailrow"><td colspan="${colSpan}">${expandHtmlRegiao(r)}</td></tr>`
               : "";
+          const prazoChip = prazoChipHtml(r);
           return (
             `<tr data-row-key="${escapeHtml(key)}">` +
             `<td><strong style="font-size:15px">${escapeHtml(labelRegiao(prefix))}</strong>` +
-            `<div class="acom-secondary">${escapeHtml(secondaryRegiao(prefix))}</div></td>` +
+            `<div class="acom-secondary">${escapeHtml(secondaryRegiao(prefix))}</div>` +
+            (prazoChip ? `<div class="acom-secondary">${prazoChip}</div>` : "") +
+            `</td>` +
             `<td><strong>${r.pedidos}</strong></td>` +
             `<td>${r.entregues}</td>` +
             `<td>${r.em_rota}</td>` +
@@ -580,11 +712,12 @@
           expandedKey === key
             ? `<tr class="acom-detailrow"><td colspan="${colSpan}">${expandHtmlMotoboy(r)}</td></tr>`
             : "";
+        const prazoChip = prazoChipHtml(r);
         return (
           `<tr data-row-key="${escapeHtml(key)}">` +
           `<td><strong>${escapeHtml(r.motoboy_nome || "")}</strong>` +
           `<div class="acom-secondary">${escapeHtml(secondary)}</div>` +
-          `<div class="acom-secondary">${rotaChip(r)}</div></td>` +
+          `<div class="acom-secondary">${rotaChip(r)}${prazoChip ? " " + prazoChip : ""}</div></td>` +
           `<td><strong>${escapeHtml(labelRegiao(cep))}</strong></td>` +
           `<td>${r.pedidos}</td>` +
           `<td>${r.entregues}</td>` +
@@ -653,12 +786,13 @@
     }
 
     if (body) {
-      body.innerHTML = isRegiao ? expandHtmlRegiao(row) : expandHtmlMotoboy(row);
+      body.innerHTML = isRegiao ? drawerHtmlRegiao(row) : drawerHtmlMotoboy(row);
     }
 
     const el = qs("#ocAcomDetail");
     if (el && window.bootstrap && bootstrap.Offcanvas) {
-      bootstrap.Offcanvas.getOrCreateInstance(el).show();
+      detailOffcanvas = bootstrap.Offcanvas.getOrCreateInstance(el);
+      detailOffcanvas.show();
     }
   }
 
@@ -825,10 +959,18 @@
       searchQuery = "";
       regiaoFilter = "";
       sortMode = "alerta";
+      clearPrazoFilter();
       setQuickFilter("todos");
       if (agrupar === "regiao") refresh();
       else renderTableView();
     });
+
+    qs("#kpi-prazo-row")?.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-prazo-filter]");
+      if (!btn) return;
+      setPrazoFilter(btn.getAttribute("data-prazo-filter") || "");
+    });
+    qs("#btnPrazoFilterLimpar")?.addEventListener("click", () => clearPrazoFilter());
 
     qsa(".acom-quick-filter").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -892,6 +1034,7 @@
     if (fltData && !fltData.value) fltData.value = todayYMD();
     setAgrupar(getAgruparStored(), { persist: false, renderOnly: true });
     setQuickFilter("todos");
+    syncPrazoFilterUi();
     bindEvents();
     refresh();
   }
