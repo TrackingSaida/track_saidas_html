@@ -92,6 +92,26 @@
     setText("card-entregadores-ativos", c.entregadores_ativos ?? 0);
   }
 
+  function estadoD1Label(estado) {
+    if (estado === "em_andamento") return "em andamento";
+    if (estado === "fechado") return "fechado";
+    return "em aberto";
+  }
+
+  function renderPrazo(data) {
+    const p = (data && data.prazo) || {};
+    const total = p.total || 0;
+    const d0 = p.entregues_d0 || 0;
+    const d1 = p.entregues_d1 || 0;
+    setText("card-prazo-d0-pct", (p.pct_d0 != null ? p.pct_d0 : 0) + "%");
+    setText("card-prazo-d0-foot", d0 + " de " + total + " saídas");
+    setText("card-prazo-d1-pct", (p.pct_d1 != null ? p.pct_d1 : 0) + "%");
+    setText("card-prazo-d1-foot", d1 + " entregues");
+    setText("card-prazo-aberto", p.em_aberto != null ? p.em_aberto : 0);
+    setText("card-prazo-fora-foot", (p.fora != null ? p.fora : 0) + " fora do D+1");
+    setText("card-prazo-estado", "Estado D+1: " + estadoD1Label(p.estado_d1));
+  }
+
   function renderCardsMarketplace(data) {
     const items = data.por_marketplace || [];
     const shopee = items.find(function (x) { return x.nome === "Shopee"; });
@@ -105,6 +125,9 @@
       setText("card-marketplace-" + prefix + "-qty", item.qty ?? 0);
       setText("card-marketplace-" + prefix + "-pct", pct + "% das saídas");
       setText("card-marketplace-" + prefix + "-valor", formatMoeda(item.valor));
+      const prazoLine =
+        "D+0 " + (item.pct_d0 != null ? item.pct_d0 : 0) + "% · D+1 " + (item.pct_d1 != null ? item.pct_d1 : 0) + "%";
+      setText("card-marketplace-" + prefix + "-prazo", prazoLine);
       const bar = document.getElementById("bar-marketplace-" + prefix);
       if (bar) bar.style.width = pct + "%";
       const saidaLabel = document.getElementById("mp-" + prefix + "-saida-label");
@@ -530,6 +553,7 @@
         const data = await loadDashboard(from, to);
         renderCards(data);
         renderEntrada(data);
+        renderPrazo(data);
         renderCardsMarketplace(data);
         renderCancelamentos(data);
         renderChartEvolucao(data);

@@ -183,6 +183,44 @@
               </div>
             </section>
 
+            <!-- Prazo das saídas do período (D+0 / D+1) -->
+            <section class="mb-4" id="saidas-prazo-section">
+              <div class="card border">
+                <div class="card-body">
+                  <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                    <div>
+                      <h5 class="card-title mb-1">Prazo das saídas do período</h5>
+                      <p class="text-muted small mb-0">Dos pedidos que saíram no período: quanto fechou no mesmo dia e quanto no dia seguinte.</p>
+                    </div>
+                    <span class="badge bg-light text-dark" id="card-prazo-estado">Estado D+1: —</span>
+                  </div>
+                  <div class="row g-3">
+                    <div class="col-md-4">
+                      <div class="border rounded p-3 h-100">
+                        <div class="text-muted small">No mesmo dia (D+0)</div>
+                        <div class="fs-3 fw-bold" id="card-prazo-d0-pct">0%</div>
+                        <div class="text-muted small" id="card-prazo-d0-foot">0 de 0 saídas</div>
+                      </div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="border rounded p-3 h-100">
+                        <div class="text-muted small">No dia seguinte (D+1)</div>
+                        <div class="fs-3 fw-bold" id="card-prazo-d1-pct">0%</div>
+                        <div class="text-muted small" id="card-prazo-d1-foot">0 entregues</div>
+                      </div>
+                    </div>
+                    <div class="col-md-4">
+                      <div class="border rounded p-3 h-100">
+                        <div class="text-muted small">Ainda em aberto / fora</div>
+                        <div class="fs-3 fw-bold" id="card-prazo-aberto">0</div>
+                        <div class="text-muted small" id="card-prazo-fora-foot">0 fora do D+1</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
             <!-- Cards por marketplace (saídas; com entrada unificada quando habilitada) -->
             <section class="mb-4">
               <div class="row g-3">
@@ -212,6 +250,7 @@
                         <span class="text-success small" id="card-marketplace-shopee-valor">R$ 0,00</span>
                         <span class="text-muted small" id="card-marketplace-shopee-pct">0% do total</span>
                       </div>
+                      <div class="text-muted small mb-2" id="card-marketplace-shopee-prazo">D+0 — · D+1 —</div>
                       <div class="progress" style="height: 6px;">
                         <div class="progress-bar bg-opacity-75" style="background-color: #ee4d2d; width: 0%;" id="bar-marketplace-shopee"></div>
                       </div>
@@ -244,6 +283,7 @@
                         <span class="text-success small" id="card-marketplace-ml-valor">R$ 0,00</span>
                         <span class="text-muted small" id="card-marketplace-ml-pct">0% do total</span>
                       </div>
+                      <div class="text-muted small mb-2" id="card-marketplace-ml-prazo">D+0 — · D+1 —</div>
                       <div class="progress" style="height: 6px;">
                         <div class="progress-bar bg-opacity-75" style="background-color: #ffe600; width: 0%;" id="bar-marketplace-ml"></div>
                       </div>
@@ -276,6 +316,7 @@
                         <span class="text-success small" id="card-marketplace-avulso-valor">R$ 0,00</span>
                         <span class="text-muted small" id="card-marketplace-avulso-pct">0% do total</span>
                       </div>
+                      <div class="text-muted small mb-2" id="card-marketplace-avulso-prazo">D+0 — · D+1 —</div>
                       <div class="progress" style="height: 6px;">
                         <div class="progress-bar bg-opacity-75" style="background-color: #6c757d; width: 0%;" id="bar-marketplace-avulso"></div>
                       </div>
