@@ -60,7 +60,7 @@
         acao: true,
       },
       { label: "Saiu para entrega", value: kpis.em_rota || 0, filter: "em_entrega" },
-      { label: "Ausente", value: kpis.ausentes || 0, filter: "ausente", acao: true },
+      { label: "Ocorrência", value: kpis.ausentes || 0, filter: "ausente", acao: true },
       { label: "Entregues", value: kpis.entregues || 0, filter: "entregue" },
       { label: "Cancelados", value: kpis.cancelados || 0, filter: "cancelado" },
       { label: "Taxa de sucesso", value: taxa, filter: "entregue", hint: "sobre finalizados" },
