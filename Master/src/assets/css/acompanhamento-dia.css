@@ -752,3 +752,324 @@
   color: #8a98aa;
   padding-left: 0;
 }
+
+/* ---- Drawer: mesmos microcards/composição (offcanvas fora de #acom-dia) ---- */
+#ocAcomDetail .acom-eyebrow {
+  color: #677991;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  font-weight: 750;
+  letter-spacing: 0.08em;
+}
+
+#ocAcomDetail .acom-drawer-section {
+  margin-bottom: 1.1rem;
+}
+
+#ocAcomDetail .acom-drawer-section:last-child {
+  margin-bottom: 0;
+}
+
+#ocAcomDetail .acom-drawer-section > h3 {
+  margin: 0 0 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 750;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #677991;
+}
+
+#ocAcomDetail .acom-detailgrid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.65rem;
+  margin: 0 0 0.75rem;
+}
+
+#ocAcomDetail .acom-micro {
+  border: 1px solid #e3e9f1;
+  border-radius: 8px;
+  padding: 0.75rem;
+  background: #fff;
+}
+
+#ocAcomDetail .acom-micro label {
+  display: block;
+  color: #6f8197;
+  font-size: 0.7rem;
+  margin: 0;
+}
+
+#ocAcomDetail .acom-micro b {
+  font-size: 1.25rem;
+  color: #243955;
+  display: block;
+  margin-top: 0.25rem;
+}
+
+#ocAcomDetail .acom-micro--green {
+  border-left: 3px solid #189c73;
+}
+
+#ocAcomDetail .acom-micro--blue {
+  border-left: 3px solid #397ddd;
+}
+
+#ocAcomDetail .acom-micro--red {
+  border-left: 3px solid #c85e51;
+}
+
+#ocAcomDetail .acom-micro--neutral {
+  border-left: 3px solid #9aa8ba;
+}
+
+#ocAcomDetail a.acom-micro--link {
+  text-decoration: none;
+  color: inherit;
+  display: block;
+}
+
+#ocAcomDetail a.acom-micro--link:hover {
+  background: #f5f9ff;
+}
+
+#ocAcomDetail .acom-micro-cta {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.68rem;
+  color: #3b6ea5;
+  font-weight: 600;
+}
+
+#ocAcomDetail .acom-cobranca {
+  background: #fff4e8;
+  border: 1px solid #f0d2ad;
+  color: #8a4b12;
+  border-radius: 8px;
+  padding: 0.65rem 0.8rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-bottom: 0.75rem;
+}
+
+#ocAcomDetail .acom-composition {
+  margin-bottom: 0.55rem;
+}
+
+#ocAcomDetail .acom-progress {
+  height: 7px;
+  border-radius: 8px;
+  background: #e8edf4;
+  overflow: hidden;
+  width: 100%;
+  max-width: 220px;
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 0.5rem;
+}
+
+#ocAcomDetail .acom-progress > b {
+  display: block;
+  height: 100%;
+  background: #0ca99c;
+}
+
+#ocAcomDetail .acom-progress--stack > b {
+  flex: 0 0 auto;
+}
+
+#ocAcomDetail .acom-progress__entregue {
+  background: #189c73;
+}
+
+#ocAcomDetail .acom-progress__ocorrencia {
+  background: #c85e51;
+}
+
+#ocAcomDetail .acom-progress__aberto {
+  background: #397ddd;
+}
+
+#ocAcomDetail .acom-pct {
+  font-weight: 750;
+  font-size: 0.8rem;
+  color: #345773;
+}
+
+#ocAcomDetail .acom-minirows {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+#ocAcomDetail .acom-minirows span {
+  background: #eaf2f9;
+  color: #345773;
+  padding: 0.45rem 0.7rem;
+  border-radius: 6px;
+  font-size: 0.7rem;
+}
+
+#ocAcomDetail .acom-minirows .acom-muted {
+  background: transparent;
+  color: #8a98aa;
+  padding-left: 0;
+}
+
+#ocAcomDetail .acom-rota-chip {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+#ocAcomDetail .acom-rota-chip.green {
+  background: #e6f7f1;
+  color: #147a5a;
+}
+
+#ocAcomDetail .acom-rota-chip.blue {
+  background: #e8f4fd;
+  color: #2474a8;
+}
+
+#ocAcomDetail .acom-rota-chip.amber {
+  background: #fff1dd;
+  color: #9a5b12;
+}
+
+#ocAcomDetail .acom-prazo-chip {
+  display: inline-block;
+  background: #eef3f9;
+  color: #2f4f72;
+  border: 1px solid #d5deea;
+  border-radius: 6px;
+  padding: 0.2rem 0.5rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  margin-top: 0.25rem;
+}
+
+/* ---- Cards de prazo clicáveis + logos por serviço ---- */
+#acom-dia .acom-prazo-item strong {
+  line-height: 1.15;
+}
+
+#acom-dia button.acom-prazo-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+#acom-dia button.acom-prazo-item:hover {
+  border-color: #b8c8de;
+  box-shadow: 0 2px 8px rgba(18, 35, 63, 0.06);
+}
+
+#acom-dia button.acom-prazo-item.is-active {
+  border-color: #4b9dd4;
+  background: #eef6fc;
+  box-shadow: 0 0 0 1px rgba(75, 157, 212, 0.25);
+}
+
+#acom-dia button.acom-prazo-item .acom-prazo-hint {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.65rem;
+  color: #5a7ea3;
+  font-weight: 600;
+}
+
+#acom-dia .acom-prazo-servicos {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+
+#acom-dia .acom-prazo-servico {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 1.5rem;
+}
+
+#acom-dia .acom-prazo-servico-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+#acom-dia .acom-prazo-servico-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: contain;
+  flex-shrink: 0;
+  background: #fff;
+}
+
+#acom-dia .acom-prazo-servico-name {
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: #3a516c;
+}
+
+#acom-dia .acom-prazo-servico-pct {
+  font-size: 1rem;
+  font-weight: 750;
+  color: #243955;
+  letter-spacing: -0.02em;
+}
+
+#acom-dia .acom-prazo-chip {
+  display: inline-block;
+  background: #eef3f9;
+  color: #2f4f72;
+  border: 1px solid #d5deea;
+  border-radius: 6px;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  margin-top: 0.2rem;
+}
+
+#acom-dia .acom-secondary .acom-prazo-chip {
+  margin-top: 0.3rem;
+}
+
+#acom-dia .acom-prazo-filter-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0 0 0.75rem;
+  padding: 0.55rem 0.75rem;
+  background: #eef6fc;
+  border: 1px solid #c5daf0;
+  border-radius: 8px;
+  color: #2f5274;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+#acom-dia .acom-prazo-filter-banner.is-on {
+  display: flex;
+}
+
+#acom-dia .acom-prazo-filter-banner button {
+  border: 0;
+  background: transparent;
+  color: #3b6ea5;
+  font-weight: 700;
+  font-size: 0.75rem;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+}
