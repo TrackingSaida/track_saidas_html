@@ -109,7 +109,7 @@
 
   const currentFile = (location.pathname.split("/").pop() || "").toLowerCase();
   const escapeAttr = (s) =>
-    String(s == null ? "")
+    String(s == null ? "" : s)
       .replace(/&/g, "&amp;")
       .replace(/"/g, "&quot;")
       .replace(/</g, "&lt;")
