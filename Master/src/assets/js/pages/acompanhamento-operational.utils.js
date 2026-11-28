@@ -333,12 +333,10 @@
   function rowHighlightClass(row, now) {
     if (!row) return "";
     var entregues = row.entregues || 0;
-    var sla = row.sla != null ? Number(row.sla) : null;
 
-    if (entregues === 0) return "acom-row--zero";
+    if (entregues === 0 && (row.pedidos || 0) > 0) return "acom-row--zero";
     if (isFinalizadoCompleto(row)) return "acom-row--done";
     if (motivoCobranca(row, now) || isCritico(row, now)) return "acom-row--critical";
-    if (sla != null && sla >= 100) return "acom-row--done";
     return "";
   }
 
