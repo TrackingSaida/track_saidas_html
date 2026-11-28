@@ -10,7 +10,7 @@
     em_rota: { label: "Saiu para entrega", badge: "ps-badge-rota" },
     em_entrega: { label: "Saiu para entrega", badge: "ps-badge-rota" },
     saiu_para_entrega: { label: "Saiu para entrega", badge: "ps-badge-rota" },
-    ausente: { label: "Destinatário ausente", badge: "ps-badge-ausente" },
+    ausente: { label: "Ocorrência", badge: "ps-badge-ausente" },
     entregue: { label: "Entregue", badge: "ps-badge-entregue" },
     cancelado: { label: "Cancelado", badge: "ps-badge-cancelado" },
     devolvido: { label: "Devolvido", badge: "ps-badge-devolvido" },

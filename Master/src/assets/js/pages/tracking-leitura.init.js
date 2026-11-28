@@ -34,7 +34,7 @@
     if (key === "saiu" || key === "saiu para entrega" || key === "saiu pra entrega") return "Saiu para entrega";
     if (key === "em rota") return "Em rota";
     if (key === "entregue") return "Entregue";
-    if (key === "ausente") return "Ausente";
+    if (key === "ausente") return "Ocorrência";
     if (key === "cancelado") return "Cancelado";
     return raw;
   }

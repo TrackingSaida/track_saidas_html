@@ -322,7 +322,7 @@
         `<dt class="col-sm-5">Pedidos</dt><dd class="col-sm-7">${row.pedidos ?? 0}</dd>` +
         `<dt class="col-sm-5">Entregues</dt><dd class="col-sm-7">${row.entregues ?? 0}</dd>` +
         `<dt class="col-sm-5">Em rota</dt><dd class="col-sm-7">${row.em_rota ?? 0}</dd>` +
-        `<dt class="col-sm-5">Ausências/Ocorrências</dt><dd class="col-sm-7">${row.ausente_ou_ocorrencias ?? 0}</dd>` +
+        `<dt class="col-sm-5">Ocorrências</dt><dd class="col-sm-7">${row.ausente_ou_ocorrencias ?? 0}</dd>` +
         `<dt class="col-sm-5">SLA</dt><dd class="col-sm-7">${renderSlaBadge(row)}</dd>` +
         `<dt class="col-sm-5">Última entrega</dt><dd class="col-sm-7"><span class="acom-ultima acom-ultima--${ult.tier}">${escapeHtml(ult.text)}</span></dd>` +
         `<dt class="col-sm-5">Rota</dt><dd class="col-sm-7">${escapeHtml(row.rota || "SEM ROTA")}</dd>` +

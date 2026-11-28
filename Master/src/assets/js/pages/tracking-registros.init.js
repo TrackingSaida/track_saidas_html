@@ -659,8 +659,8 @@ function augmentEntregadoresFromRows(rows){
     saiu: "Saiu para entrega",
     entregue: "Entrega realizada",
     entregue_lote: "Entrega realizada",
-    ausente: "Destinatário ausente",
-    ausente_lote: "Destinatário ausente",
+    ausente: "Ocorrência",
+    ausente_lote: "Ocorrência",
     cancelado: "Pedido cancelado",
     nova_tentativa: "Nova tentativa liberada",
     liberacao_ausencias: "Nova tentativa liberada pela operação",
@@ -2599,7 +2599,7 @@ function setupPagerEvents() {
     { value: "Saiu para entrega", label: "Saiu para entrega", requiresColeta: false },
     { value: "Cancelado", label: "Cancelado", requiresColeta: false },
     { value: "Entregue", label: "Entregue", requiresColeta: false },
-    { value: "Ausente", label: "Ausente", requiresColeta: false },
+    { value: "Ocorrência", label: "Ocorrência", requiresColeta: false },
     { value: "Coletado", label: "Coletado", requiresColeta: true },
     { value: "Não Coletado", label: "Não Coletado", requiresColeta: true }
   ];
@@ -2679,7 +2679,7 @@ function setupPagerEvents() {
       if (s === "nao coletado" || s === "não coletado") return "Não Coletado";
       if (s === "cancelado") return "Cancelado";
       if (s === "entregue") return "Entregue";
-      if (s === "ausente") return "Ausente";
+      if (s === "ausente") return "Ocorrência";
       if (s.indexOf("encerrado") !== -1) return "Encerrado";
       return "Saiu para entrega";
     })();
@@ -2895,7 +2895,7 @@ function setupPagerEvents() {
           v === "Não Coletado"      ? "Nao Coletado" :
           v === "Cancelado"         ? "cancelado" :
           v === "Entregue"          ? "entregue" :
-          v === "Ausente"           ? "ausente" :
+          v === "Ocorrência" || v === "Ausente" ? "ausente" :
           v === "Encerrado" ? "ENCERRADO_SISTEMA" :
           "saiu"
         );
@@ -3135,7 +3135,7 @@ function setupPagerEvents() {
       { value: "Saiu para entrega", label: "Saiu para entrega" },
       { value: "Cancelado", label: "Cancelado" },
       { value: "Entregue", label: "Entregue" },
-      { value: "Ausente", label: "Ausente" }
+      { value: "Ocorrência", label: "Ocorrência" }
     ];
     if (includeColeta) {
       opts.push({ value: "Coletado", label: "Coletado" });
@@ -3227,7 +3227,7 @@ function setupPagerEvents() {
           v === "Não Coletado"      ? "Nao Coletado" :
           v === "Cancelado"         ? "cancelado" :
           v === "Entregue"          ? "entregue" :
-          v === "Ausente"           ? "ausente" :
+          v === "Ocorrência" || v === "Ausente" ? "ausente" :
           ""
         );
       }
