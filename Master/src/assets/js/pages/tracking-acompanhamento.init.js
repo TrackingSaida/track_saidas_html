@@ -59,6 +59,11 @@
     return div.innerHTML;
   }
 
+  function fmtPct(n) {
+    if (n == null || Number.isNaN(Number(n))) return "—";
+    return String(n).replace(".", ",") + "%";
+  }
+
   async function fetchWithCreds(url) {
     const res = await fetch(url, {
       method: "GET",
@@ -115,13 +120,28 @@
 
   function progressParts(row) {
     const c = compositionOf(row);
+    const title = `${c.pctEntregue}% entregue · ${c.pctOcorrencia}% ocorrência · ${c.pctEmAberto}% em aberto`;
+    const segments = [];
+    if (c.pctEntregue > 0) {
+      segments.push(`<b class="acom-progress__entregue" style="width:${c.pctEntregue}%"></b>`);
+    }
+    if (c.pctOcorrencia > 0) {
+      segments.push(`<b class="acom-progress__ocorrencia" style="width:${c.pctOcorrencia}%"></b>`);
+    }
+    if (c.pctEmAberto > 0) {
+      segments.push(`<b class="acom-progress__aberto" style="width:${c.pctEmAberto}%"></b>`);
+    }
     const html =
-      `<span class="acom-progress acom-progress--stack" title="${c.pctEntregue}% entregue · ${c.pctOcorrencia}% ocorrência · ${c.pctEmAberto}% em aberto">` +
-      `<b class="acom-progress__entregue" style="width:${c.pctEntregue}%"></b>` +
-      `<b class="acom-progress__ocorrencia" style="width:${c.pctOcorrencia}%"></b>` +
-      `<b class="acom-progress__aberto" style="width:${c.pctEmAberto}%"></b>` +
+      `<div class="acom-progress-cell" aria-label="${escapeHtml(title)}">` +
+      `<span class="acom-progress acom-progress--stack" title="${escapeHtml(title)}">` +
+      segments.join("") +
       `</span>` +
-      `<span class="acom-pct">${c.pctEntregue}% · ${c.pctOcorrencia}% · ${c.pctEmAberto}%</span>`;
+      `<div class="acom-progress-legend" aria-hidden="true">` +
+      `<span class="acom-progress-legend__item acom-progress-legend__item--entregue"><span class="acom-progress-swatch"></span><b>${c.pctEntregue}%</b> entregue</span>` +
+      `<span class="acom-progress-legend__item acom-progress-legend__item--ocorrencia"><span class="acom-progress-swatch"></span><b>${c.pctOcorrencia}%</b> ocorrência</span>` +
+      `<span class="acom-progress-legend__item acom-progress-legend__item--aberto"><span class="acom-progress-swatch"></span><b>${c.pctEmAberto}%</b> em aberto</span>` +
+      `</div>` +
+      `</div>`;
     return { pct: c.pctEntregue, html, composition: c };
   }
 
@@ -148,16 +168,57 @@
       (row.entregues_d1 || 0) > 0 ||
       !!row.estado_d1;
     if (!hasAny) return "";
-    const d0 = row.pct_d0 != null ? `${row.pct_d0}%` : "—";
+    const d0 = row.pct_d0 != null ? fmtPct(row.pct_d0) : "—";
     let d1;
     if (row.estado_d1 === "em_aberto" && !(row.entregues_d1 > 0)) {
       d1 = "em aberto";
     } else if (row.pct_d1 != null) {
-      d1 = `${row.pct_d1}%`;
+      d1 = fmtPct(row.pct_d1);
     } else {
       d1 = "—";
     }
-    return `<span class="acom-prazo-chip">D+0 ${escapeHtml(String(d0))} · D+1 ${escapeHtml(String(d1))}</span>`;
+    return (
+      `<span class="acom-prazo-chips">` +
+      `<span class="acom-prazo-chip" title="D+0">Mesmo dia ${escapeHtml(String(d0))}</span>` +
+      `<span class="acom-prazo-chip" title="D+1">Dia seguinte ${escapeHtml(String(d1))}</span>` +
+      `</span>`
+    );
+  }
+
+  function prazoBlocksHtml(row) {
+    if (!row) return "";
+    const hasAny =
+      row.pct_d0 != null ||
+      row.pct_d1 != null ||
+      (row.entregues_d0 || 0) > 0 ||
+      (row.entregues_d1 || 0) > 0 ||
+      !!row.estado_d1;
+    if (!hasAny) return "";
+
+    const d0Count = Number(row.entregues_d0) || 0;
+    const d1Count = Number(row.entregues_d1) || 0;
+    const d0Pct = row.pct_d0 != null ? fmtPct(row.pct_d0) : "—";
+    const d1EmAberto = row.estado_d1 === "em_aberto" && !(row.entregues_d1 > 0);
+    const d1Foot = d1EmAberto
+      ? "janela em aberto"
+      : row.pct_d1 != null
+        ? `${fmtPct(row.pct_d1)} das saídas`
+        : "—";
+
+    return (
+      `<div class="acom-prazo-blocks">` +
+      `<div class="acom-prazo-block" title="D+0">` +
+      `<label>No mesmo dia</label>` +
+      `<strong>${d0Count} entregues</strong>` +
+      `<footer>${escapeHtml(d0Pct)} das saídas</footer>` +
+      `</div>` +
+      `<div class="acom-prazo-block" title="D+1">` +
+      `<label>No dia seguinte</label>` +
+      `<strong>${d1Count} entregues</strong>` +
+      `<footer>${escapeHtml(d1Foot)}</footer>` +
+      `</div>` +
+      `</div>`
+    );
   }
 
   function matchesPrazoFilter(row) {
@@ -210,7 +271,7 @@
     if (agrupar === "regiao") {
       if (!(row.pedidos > 0)) return '<span class="acom-status blue">Sem dados</span>';
       if ((row.entregues || 0) === 0) return '<span class="acom-status red">Sem entregas registradas</span>';
-      return progressParts(row).html;
+      return '<span class="acom-status green">Com entregas</span>';
     }
     const status = Op.deriveStatus
       ? Op.deriveStatus(row, now)
@@ -545,18 +606,13 @@
   }
 
   function compositionBanner(row, { withMotivo } = { withMotivo: true }) {
-    const c = compositionOf(row);
     const prog = progressParts(row);
     const motivo =
       withMotivo && Op.motivoCobranca ? Op.motivoCobranca(row, new Date()) : null;
-    const chip = prazoChipHtml(row);
     return (
       (motivo ? `<div class="acom-cobranca">${escapeHtml(motivo.phrase)}</div>` : "") +
       `<div class="acom-composition">${prog.html}</div>` +
-      `<div class="acom-minirows">` +
-      `<span>${c.pctEntregue}% entregue · ${c.pctOcorrencia}% ocorrência · ${c.pctEmAberto}% em aberto</span>` +
-      (chip || "") +
-      `</div>`
+      prazoBlocksHtml(row)
     );
   }
 
@@ -717,7 +773,9 @@
           `<tr data-row-key="${escapeHtml(key)}">` +
           `<td><strong>${escapeHtml(r.motoboy_nome || "")}</strong>` +
           `<div class="acom-secondary">${escapeHtml(secondary)}</div>` +
-          `<div class="acom-secondary">${rotaChip(r)}${prazoChip ? " " + prazoChip : ""}</div></td>` +
+          `<div class="acom-secondary">${rotaChip(r)}</div>` +
+          (prazoChip ? `<div class="acom-secondary acom-secondary--prazo">${prazoChip}</div>` : "") +
+          `</td>` +
           `<td><strong>${escapeHtml(labelRegiao(cep))}</strong></td>` +
           `<td>${r.pedidos}</td>` +
           `<td>${r.entregues}</td>` +
