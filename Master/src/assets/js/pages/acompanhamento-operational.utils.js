@@ -128,17 +128,25 @@
   function motivoCobranca(row, now) {
     if (!row || !(row.pedidos > 0)) return null;
     if (isFinalizadoCompleto(row)) return null;
-    var entregues = row.entregues || 0;
+    var c = compositionParts(row);
+    var entregues = c.entregues;
     var emRota = row.em_rota || 0;
-    var ocorrencias = row.ausente_ou_ocorrencias || 0;
-    var pedidos = row.pedidos || 0;
+    var ocorrencias = c.ocorrencias;
+    var pedidos = c.pedidos;
     var rotaKey = rotaStatusKey(row);
 
-    if (entregues === 0) {
+    if (entregues === 0 && c.emAberto > 0) {
       return {
         key: "sem_entrega",
         filter: "sem_entrega",
         phrase: "Saiu com " + pedidos + " pedido" + (pedidos === 1 ? "" : "s") + " e não entregou nenhum",
+      };
+    }
+    if (c.emAberto === 0 && ocorrencias > 0) {
+      return {
+        key: "com_ocorrencia",
+        filter: "com_ocorrencia",
+        phrase: ocorrencias + " ocorrência" + (ocorrencias === 1 ? "" : "s") + " em " + pedidos + " saídas",
       };
     }
     if (rotaKey === "sem_rota") {
@@ -153,13 +161,6 @@
         key: "parado",
         filter: "inativo",
         phrase: emRota + " ainda na rua e a última entrega parou",
-      };
-    }
-    if (emRota === 0 && ocorrencias > 0) {
-      return {
-        key: "com_ocorrencia",
-        filter: "com_ocorrencia",
-        phrase: ocorrencias + " ocorrência" + (ocorrencias === 1 ? "" : "s") + " em " + pedidos + " saídas",
       };
     }
     if (emRota >= 50) {
@@ -182,27 +183,25 @@
   }
 
   function deriveStatus(row, now) {
-    var entregues = row.entregues || 0;
-    var emRota = row.em_rota || 0;
-    var ocorrencias = row.ausente_ou_ocorrencias || 0;
+    var c = compositionParts(row);
     var motivo = motivoCobranca(row, now);
 
-    if (entregues === 0 && (row.pedidos || 0) > 0) {
-      return { key: "sem_entrega", label: "Sem entrega", motivo: motivo };
-    }
     if (isFinalizadoCompleto(row)) {
       return { key: "finalizado", label: "Finalizado", motivo: null };
     }
-    if (emRota === 0 && ocorrencias > 0) {
-      return { key: "com_ocorrencia", label: "Com ocorrência", motivo: motivo };
+    if (c.emAberto === 0 && c.ocorrencias > 0) {
+      return { key: "com_ocorrencia", label: "Encerrado com ocorrência", motivo: motivo };
     }
-    if (motivo) {
-      return { key: "critico", label: "Crítico", motivo: motivo };
+    if (c.entregues === 0 && c.emAberto > 0) {
+      return { key: "sem_entrega", label: "Sem entrega", motivo: motivo };
     }
-    if (emRota > 0 && entregues > 0) {
-      return { key: "em_andamento", label: "Em andamento", motivo: null };
+    if (c.emAberto > 0 && c.entregues > 0 && c.pctEntregue >= 80) {
+      return { key: "quase_concluido", label: "Quase concluído", motivo: motivo };
     }
-    return { key: "em_andamento", label: "Em andamento", motivo: null };
+    if (c.emAberto > 0 && c.entregues > 0) {
+      return { key: "em_andamento", label: "Em andamento", motivo: motivo };
+    }
+    return { key: "em_andamento", label: "Em andamento", motivo: motivo };
   }
 
   function matchesQuickFilter(row, filter, now) {
@@ -210,19 +209,20 @@
     var entregues = row.entregues || 0;
     var emRota = row.em_rota || 0;
     var ocorrencias = row.ausente_ou_ocorrencias || 0;
+    var c = compositionParts(row);
     var motivo = motivoCobranca(row, now);
 
     switch (filter) {
       case "criticos":
         return !!motivo || isCritico(row, now);
       case "sem_entrega":
-        return entregues === 0 && (row.pedidos || 0) > 0;
+        return entregues === 0 && c.emAberto > 0;
       case "finalizados":
         return isFinalizadoCompleto(row);
       case "em_andamento":
-        return emRota > 0 && entregues > 0;
+        return c.emAberto > 0 && entregues > 0;
       case "com_ocorrencia":
-        return emRota === 0 && ocorrencias > 0;
+        return c.emAberto === 0 && ocorrencias > 0;
       case "sem_rota":
         return rotaStatusKey(row) === "sem_rota" && (row.pedidos || 0) > 0;
       case "carga_alta":
@@ -247,7 +247,7 @@
     if (!Array.isArray(items) || items.length === 0) return [];
 
     var semEntrega = items.filter(function (r) {
-      return (r.entregues || 0) === 0;
+      return matchesQuickFilter(r, "sem_entrega", now);
     }).length;
 
     var slaBaixo = items.filter(function (r) {

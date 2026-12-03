@@ -278,8 +278,8 @@
       : { key: "em_andamento", label: "Em andamento" };
     const map = {
       sem_entrega: "red",
-      critico: "amber",
       com_ocorrencia: "amber",
+      quase_concluido: "blue",
       finalizado: "green",
       em_andamento: "blue",
     };
@@ -435,18 +435,14 @@
   function updateTriagem(items) {
     const list = items || [];
     const now = new Date();
-    const semEntrega = list.filter((r) => (r.pedidos || 0) > 0 && (r.entregues || 0) === 0).length;
-    const carga = list.filter((r) => (r.em_rota || 0) >= 50).length;
-    const semRota = list.filter(
-      (r) =>
-        (r.pedidos || 0) > 0 &&
-        Op.rotaStatusKey &&
-        Op.rotaStatusKey(r) === "sem_rota" &&
-        !(Op.isFinalizadoCompleto && Op.isFinalizadoCompleto(r))
-    ).length;
-    const comOcorrencia = list.filter(
-      (r) => (r.em_rota || 0) === 0 && (r.ausente_ou_ocorrencias || 0) > 0
-    ).length;
+    const match = (filter) =>
+      Op.matchesQuickFilter
+        ? list.filter((r) => Op.matchesQuickFilter(r, filter, now)).length
+        : 0;
+    const semEntrega = match("sem_entrega");
+    const carga = match("carga_alta");
+    const semRota = match("sem_rota");
+    const comOcorrencia = match("com_ocorrencia");
     const setTxt = (id, val) => {
       const el = qs("#" + id);
       if (el) el.textContent = val;
@@ -458,7 +454,7 @@
     setTxt("triagem-sem-rota-title", `${semRota} sem rota no Rotevo`);
     setTxt(
       "triagem-ocorrencia-title",
-      `${comOcorrencia} com ocorrência`
+      `${comOcorrencia} encerrado` + (comOcorrencia === 1 ? "" : "s") + ` com ocorrência`
     );
     setTxt(
       "triagem-carga-title",
@@ -470,6 +466,10 @@
   function updateChipCounts(items) {
     const now = new Date();
     const list = items || [];
+    const match = (filter) =>
+      Op.matchesQuickFilter
+        ? list.filter((r) => Op.matchesQuickFilter(r, filter, now)).length
+        : 0;
     const criticos = list.filter((r) =>
       agrupar === "regiao"
         ? (r.pedidos || 0) > 0 && (r.entregues || 0) === 0
@@ -479,19 +479,19 @@
             ? Op.isCritico(r, now)
             : (r.entregues || 0) === 0
     ).length;
-    const sem = list.filter((r) => (r.entregues || 0) === 0 && (r.pedidos || 0) > 0).length;
-    const comOcorrencia = list.filter(
-      (r) => (r.em_rota || 0) === 0 && (r.ausente_ou_ocorrencias || 0) > 0
-    ).length;
+    const sem = match("sem_entrega");
+    const comOcorrencia = match("com_ocorrencia");
+    const emAndamento = match("em_andamento");
+    const finalizados = match("finalizados");
     qsa(".acom-quick-filter").forEach((btn) => {
       const f = btn.getAttribute("data-filter");
       let label = btn.textContent.replace(/\s*\(\d+\)\s*$/, "").trim();
       if (f === "criticos") label = `⚠ Críticos (${criticos})`;
       else if (f === "sem_entrega") label = `Sem entrega (${sem})`;
-      else if (f === "com_ocorrencia") label = `Com ocorrência (${comOcorrencia})`;
+      else if (f === "com_ocorrencia") label = `Encerrado c/ ocorrência (${comOcorrencia})`;
       else if (f === "todos") label = "Todos";
-      else if (f === "em_andamento") label = "Em andamento";
-      else if (f === "finalizados") label = "Finalizados";
+      else if (f === "em_andamento") label = `Em andamento (${emAndamento})`;
+      else if (f === "finalizados") label = `Finalizados (${finalizados})`;
       btn.textContent = label;
     });
   }
