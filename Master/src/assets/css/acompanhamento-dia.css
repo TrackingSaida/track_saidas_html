@@ -421,21 +421,26 @@
   color: #2474a8;
 }
 
+#acom-dia .acom-progress-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 148px;
+  max-width: 200px;
+}
+
 #acom-dia .acom-progress {
-  height: 7px;
+  height: 8px;
   border-radius: 8px;
   background: #e8edf4;
   overflow: hidden;
-  width: 132px;
-  display: inline-flex;
-  vertical-align: middle;
-  margin-right: 0.5rem;
+  width: 100%;
+  display: flex;
 }
 
 #acom-dia .acom-progress > b {
   display: block;
   height: 100%;
-  background: #0ca99c;
 }
 
 #acom-dia .acom-progress--stack > b {
@@ -454,8 +459,56 @@
   background: #397ddd;
 }
 
-#acom-dia .acom-pct {
+#acom-dia .acom-progress-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+}
+
+#acom-dia .acom-progress-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #697991;
+  line-height: 1.2;
+}
+
+#acom-dia .acom-progress-legend__item b {
   font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+#acom-dia .acom-progress-swatch {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+#acom-dia .acom-progress-legend__item--entregue .acom-progress-swatch {
+  background: #189c73;
+}
+
+#acom-dia .acom-progress-legend__item--entregue b {
+  color: #147a5a;
+}
+
+#acom-dia .acom-progress-legend__item--ocorrencia .acom-progress-swatch {
+  background: #c85e51;
+}
+
+#acom-dia .acom-progress-legend__item--ocorrencia b {
+  color: #a8483d;
+}
+
+#acom-dia .acom-progress-legend__item--aberto .acom-progress-swatch {
+  background: #397ddd;
+}
+
+#acom-dia .acom-progress-legend__item--aberto b {
+  color: #2f6bb8;
 }
 
 #acom-dia .acom-detailrow {
@@ -622,6 +675,10 @@
   #acom-dia .acom-prazo {
     grid-template-columns: 1fr;
   }
+
+  #acom-dia .acom-prazo-blocks {
+    grid-template-columns: 1fr;
+  }
 }
 
 #acom-dia a.acom-metric--link {
@@ -717,6 +774,54 @@
 
 #acom-dia .acom-composition {
   margin-bottom: 0.55rem;
+}
+
+#acom-dia .acom-composition .acom-progress-cell {
+  max-width: none;
+  width: 100%;
+}
+
+#acom-dia .acom-composition .acom-progress-legend {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+}
+
+#acom-dia .acom-prazo-blocks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0.75rem 0 0.85rem;
+}
+
+#acom-dia .acom-prazo-block {
+  background: #f7fafe;
+  border: 1px solid #e0e7ef;
+  border-radius: 8px;
+  padding: 0.7rem 0.85rem;
+}
+
+#acom-dia .acom-prazo-block label {
+  display: block;
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 650;
+  color: #697991;
+}
+
+#acom-dia .acom-prazo-block strong {
+  display: block;
+  margin-top: 0.3rem;
+  font-size: 1.05rem;
+  font-weight: 750;
+  color: #243955;
+  letter-spacing: -0.02em;
+}
+
+#acom-dia .acom-prazo-block footer {
+  margin-top: 0.25rem;
+  font-size: 0.68rem;
+  color: #8a98aa;
 }
 
 #acom-dia .acom-rota-chip {
@@ -856,22 +961,25 @@
   margin-bottom: 0.55rem;
 }
 
+#ocAcomDetail .acom-progress-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  width: 100%;
+}
+
 #ocAcomDetail .acom-progress {
-  height: 7px;
+  height: 8px;
   border-radius: 8px;
   background: #e8edf4;
   overflow: hidden;
   width: 100%;
-  max-width: 220px;
-  display: inline-flex;
-  vertical-align: middle;
-  margin-right: 0.5rem;
+  display: flex;
 }
 
 #ocAcomDetail .acom-progress > b {
   display: block;
   height: 100%;
-  background: #0ca99c;
 }
 
 #ocAcomDetail .acom-progress--stack > b {
@@ -890,10 +998,93 @@
   background: #397ddd;
 }
 
-#ocAcomDetail .acom-pct {
+#ocAcomDetail .acom-progress-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+}
+
+#ocAcomDetail .acom-progress-legend__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: #697991;
+  white-space: nowrap;
+}
+
+#ocAcomDetail .acom-progress-legend__item b {
   font-weight: 750;
-  font-size: 0.8rem;
-  color: #345773;
+  font-variant-numeric: tabular-nums;
+}
+
+#ocAcomDetail .acom-progress-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+#ocAcomDetail .acom-progress-legend__item--entregue .acom-progress-swatch {
+  background: #189c73;
+}
+
+#ocAcomDetail .acom-progress-legend__item--entregue b {
+  color: #147a5a;
+}
+
+#ocAcomDetail .acom-progress-legend__item--ocorrencia .acom-progress-swatch {
+  background: #c85e51;
+}
+
+#ocAcomDetail .acom-progress-legend__item--ocorrencia b {
+  color: #a8483d;
+}
+
+#ocAcomDetail .acom-progress-legend__item--aberto .acom-progress-swatch {
+  background: #397ddd;
+}
+
+#ocAcomDetail .acom-progress-legend__item--aberto b {
+  color: #2f6bb8;
+}
+
+#ocAcomDetail .acom-prazo-blocks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0.75rem 0 0.25rem;
+}
+
+#ocAcomDetail .acom-prazo-block {
+  background: #f7fafe;
+  border: 1px solid #e0e7ef;
+  border-radius: 8px;
+  padding: 0.75rem 0.85rem;
+}
+
+#ocAcomDetail .acom-prazo-block label {
+  display: block;
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: #697991;
+}
+
+#ocAcomDetail .acom-prazo-block strong {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 1.15rem;
+  font-weight: 750;
+  color: #243955;
+  letter-spacing: -0.02em;
+}
+
+#ocAcomDetail .acom-prazo-block footer {
+  margin-top: 0.3rem;
+  font-size: 0.7rem;
+  color: #8a98aa;
 }
 
 #ocAcomDetail .acom-minirows {
@@ -939,6 +1130,13 @@
   color: #9a5b12;
 }
 
+#ocAcomDetail .acom-prazo-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+}
+
 #ocAcomDetail .acom-prazo-chip {
   display: inline-block;
   background: #eef3f9;
@@ -948,7 +1146,6 @@
   padding: 0.2rem 0.5rem;
   font-size: 0.68rem;
   font-weight: 700;
-  margin-top: 0.25rem;
 }
 
 /* ---- Cards de prazo clicáveis + logos por serviço ---- */
@@ -1029,20 +1226,31 @@
   letter-spacing: -0.02em;
 }
 
+#acom-dia .acom-prazo-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  vertical-align: middle;
+}
+
 #acom-dia .acom-prazo-chip {
   display: inline-block;
   background: #eef3f9;
   color: #2f4f72;
   border: 1px solid #d5deea;
   border-radius: 6px;
-  padding: 0.15rem 0.45rem;
+  padding: 0.18rem 0.5rem;
   font-size: 0.65rem;
   font-weight: 700;
-  margin-top: 0.2rem;
+  font-variant-numeric: tabular-nums;
 }
 
-#acom-dia .acom-secondary .acom-prazo-chip {
-  margin-top: 0.3rem;
+#acom-dia .acom-secondary--prazo {
+  margin-top: 0.35rem;
+}
+
+#acom-dia .acom-secondary--prazo .acom-prazo-chips {
+  margin-top: 0;
 }
 
 #acom-dia .acom-prazo-filter-banner {
