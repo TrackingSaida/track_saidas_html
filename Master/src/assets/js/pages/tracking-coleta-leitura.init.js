@@ -1857,6 +1857,19 @@ document.addEventListener("DOMContentLoaded", async () => {
       toast("Esta base já está marcada como sem volume.", true);
       return;
     }
+    const totalConhecido = Math.max(
+      Number(item?.totais?.total) || 0,
+      Number(TOTAIS_BASE_DIA?.total) || 0,
+      Number(contarTotaisLocais()?.total) || 0
+    );
+    const statusComVolume =
+      item &&
+      (item.statusSeletor === "coletado" || item.statusSeletor === "em_coleta") &&
+      totalConhecido > 0;
+    if (totalConhecido > 0 || statusComVolume) {
+      toast("Esta base já possui pacotes coletados neste dia. Não é possível marcar sem volume.", false);
+      return;
+    }
     if (typeof Swal === "undefined") {
       toast("Não foi possível abrir a confirmação.", false);
       return;
