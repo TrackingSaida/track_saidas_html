@@ -361,26 +361,37 @@
     const saidas = totais.saidas ?? 0;
     const entregues = totais.entregues ?? 0;
     const emRota = totais.em_rota ?? 0;
+    const ocorrencias = totais.ausente_ou_ocorrencias ?? 0;
     const aguardando =
       totais.aguardando_saida != null ? totais.aguardando_saida : Math.max(0, entradas - saidas);
-    const outras =
-      totais.outras_situacoes != null
-        ? totais.outras_situacoes
-        : Math.max(0, saidas - entregues - emRota);
     const pctEnt = saidas > 0 ? Math.round((100 * entregues) / saidas) : 0;
+    const pctEmRota = saidas > 0 ? Math.round((100 * emRota) / saidas) : 0;
+    const pctOcorr = saidas > 0 ? Math.round((100 * ocorrencias) / saidas) : 0;
     const pctFluxo = entradas > 0 ? Math.min(100, Math.round((100 * saidas) / entradas)) : 0;
-    const pctTxt =
-      entradas > 0
-        ? Number(totais.pct_saida_sobre_entrada != null ? totais.pct_saida_sobre_entrada : pctFluxo).toFixed(1)
-        : "—";
 
     set("kpi-proto-entradas", String(entradas));
     set("kpi-proto-aguardando", String(aguardando));
     set("kpi-proto-em-rota", String(emRota));
-    set("kpi-proto-entregues", String(entregues));
-    set("kpi-proto-entregues-foot", `${pctEnt}% dos ${saidas} expedidos · Ver pedidos →`);
-    set("kpi-proto-outras", String(outras));
-    set("flow-resumo", `${saidas} saídas · ${pctTxt}% das entradas do dia`);
+    set(
+      "kpi-proto-em-rota-foot",
+      saidas > 0 ? `${pctEmRota}% ainda na rua · Ver →` : "Ver pedidos →"
+    );
+    set("kpi-proto-entregues", `${pctEnt}%`);
+    set("kpi-proto-entregues-sub", `${entregues} de ${saidas} expedidos`);
+    set("kpi-proto-entregues-foot", "Ver pedidos →");
+    const entreguesBar = qs("#kpi-proto-entregues-bar");
+    if (entreguesBar) entreguesBar.style.width = pctEnt + "%";
+    set("kpi-proto-ocorrencias", String(ocorrencias));
+    set(
+      "kpi-proto-ocorrencias-foot",
+      saidas > 0 ? `${pctOcorr}% dos expedidos · Ver →` : "Ver pedidos →"
+    );
+    set(
+      "flow-resumo",
+      entradas > 0
+        ? `${saidas} saídas · ${pctFluxo}% das entradas`
+        : `${saidas} saídas`
+    );
     set("flow-recebidos", `Recebidos ${entradas}`);
     set("flow-expedidos", `Expedidos ${saidas}`);
     set("flow-em-rota", `Em rota ${emRota}`);
@@ -904,7 +915,7 @@
         entregues: 0,
         em_rota: 0,
         aguardando_saida: 0,
-        outras_situacoes: 0,
+        ausente_ou_ocorrencias: 0,
       });
       updateTriagem([]);
       updatePagerInfo(0, 0);

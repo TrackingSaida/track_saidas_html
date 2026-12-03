@@ -41,9 +41,11 @@
   background: var(--acom-panel);
   border: 1px solid var(--acom-line);
   border-radius: 10px;
-  padding: 1rem 1.05rem;
-  min-height: 112px;
+  padding: 0.9rem 1rem 0.85rem;
+  min-height: 128px;
   position: relative;
+  display: flex;
+  flex-direction: column;
 }
 
 #acom-dia .acom-metric::before {
@@ -77,7 +79,39 @@
 #acom-dia .acom-metric footer {
   font-size: 0.7rem;
   color: #8a98aa;
-  margin-top: 0.6rem;
+  margin-top: auto;
+  padding-top: 0.55rem;
+}
+
+#acom-dia .acom-metric--destaque strong {
+  font-size: 2rem;
+  color: #16865b;
+}
+
+#acom-dia .acom-metric-sub {
+  display: block;
+  margin-top: 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #4f6178;
+  line-height: 1.25;
+}
+
+#acom-dia .acom-metric-bar {
+  display: block;
+  height: 5px;
+  margin-top: 0.45rem;
+  border-radius: 999px;
+  background: #e6edf5;
+  overflow: hidden;
+}
+
+#acom-dia .acom-metric-bar > i {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: #189c73;
 }
 
 #acom-dia .acom-flowbox {
