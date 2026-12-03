@@ -922,71 +922,6 @@
     }
   }
 
-  function exportCsv() {
-    const rows = applyClientFilters(cachedItems);
-    if (!rows.length) {
-      window.alert("Nenhum registro para exportar.");
-      return;
-    }
-    let header;
-    let lines;
-    if (agrupar === "regiao") {
-      header = ["regiao", "pacotes", "entregues", "em_rota", "ocorrencias", "responsaveis", "sla", "pct_d0", "pct_d1"];
-      lines = rows.map((r) =>
-        [
-          r.regiao || "SEM_CEP",
-          r.pedidos,
-          r.entregues,
-          r.em_rota,
-          r.ausente_ou_ocorrencias ?? 0,
-          r.responsaveis ?? 0,
-          r.sla ?? "",
-          r.pct_d0 ?? "",
-          r.pct_d1 ?? "",
-        ].join(";")
-      );
-    } else {
-      header = [
-        "data",
-        "motoboy",
-        "cep_predominante",
-        "pedidos",
-        "entregues",
-        "em_rota",
-        "ocorrencias",
-        "rota_status",
-        "sla",
-        "pct_d0",
-        "pct_d1",
-      ];
-      lines = rows.map((r) =>
-        [
-          r.data || "",
-          `"${String(r.motoboy_nome || "").replace(/"/g, '""')}"`,
-          r.cep_predominante || "",
-          r.pedidos,
-          r.entregues,
-          r.em_rota,
-          r.ausente_ou_ocorrencias ?? 0,
-          r.rota_status || r.rota || "",
-          r.sla ?? "",
-          r.pct_d0 ?? "",
-          r.pct_d1 ?? "",
-        ].join(";")
-      );
-    }
-    const blob = new Blob([[header.join(";"), ...lines].join("\n")], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const data = (qs("#flt-data") && qs("#flt-data").value) || todayYMD();
-    a.href = url;
-    a.download = `acompanhamento_${agrupar}_${data}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   function scrollToWorkspace() {
     qs(".acom-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
@@ -1002,7 +937,6 @@
     });
 
     qs("#btnAtualizar")?.addEventListener("click", () => refresh());
-    qs("#btnExportarAcomp")?.addEventListener("click", () => exportCsv());
     qs("#flt-data")?.addEventListener("change", () => refresh());
 
     qs("#flt-busca")?.addEventListener("input", (ev) => {
