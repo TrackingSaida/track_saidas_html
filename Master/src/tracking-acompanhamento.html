@@ -24,11 +24,27 @@
               </div>
               <div class="acom-toolbar-actions">
                 <button type="button" id="btnAtualizar" class="acom-btn-ghost">↻ Atualizar</button>
-                <button type="button" id="btnExportarAcomp" class="acom-btn-primary">⇩ Exportar</button>
               </div>
             </div>
 
             <div class="acom-summary" id="kpi-prototipo-row">
+              <a class="acom-metric acom-metric--link acom-metric--destaque" style="--accent:#189c73" href="#" id="kpi-link-entregues" data-registros-status="entregue">
+                <label>Entregues</label>
+                <strong id="kpi-proto-entregues">0%</strong>
+                <span class="acom-metric-sub" id="kpi-proto-entregues-sub">0 de 0 expedidos</span>
+                <span class="acom-metric-bar" aria-hidden="true"><i id="kpi-proto-entregues-bar" style="width:0%"></i></span>
+                <footer id="kpi-proto-entregues-foot">Ver pedidos →</footer>
+              </a>
+              <a class="acom-metric acom-metric--link" style="--accent:#397ddd" href="#" id="kpi-link-em-rota" data-registros-status="saiu">
+                <label>Em rota</label>
+                <strong id="kpi-proto-em-rota">0</strong>
+                <footer id="kpi-proto-em-rota-foot">0% ainda na rua · Ver →</footer>
+              </a>
+              <a class="acom-metric acom-metric--link" style="--accent:#c85e51" href="#" id="kpi-link-ocorrencias" data-registros-status="ausente">
+                <label>Ocorrências</label>
+                <strong id="kpi-proto-ocorrencias">0</strong>
+                <footer id="kpi-proto-ocorrencias-foot">0% dos expedidos · Ver →</footer>
+              </a>
               <div class="acom-metric" style="--accent:#3275ce">
                 <label>Entradas registradas</label>
                 <strong id="kpi-proto-entradas">0</strong>
@@ -38,21 +54,6 @@
                 <label>Aguardando saída*</label>
                 <strong id="kpi-proto-aguardando">0</strong>
                 <footer>Estimativa: entradas − saídas</footer>
-              </div>
-              <a class="acom-metric acom-metric--link" style="--accent:#397ddd" href="#" id="kpi-link-em-rota" data-registros-status="saiu">
-                <label>Em rota</label>
-                <strong id="kpi-proto-em-rota">0</strong>
-                <footer>Ver pedidos em distribuição →</footer>
-              </a>
-              <a class="acom-metric acom-metric--link" style="--accent:#189c73" href="#" id="kpi-link-entregues" data-registros-status="entregue">
-                <label>Entregues</label>
-                <strong id="kpi-proto-entregues">0</strong>
-                <footer id="kpi-proto-entregues-foot">0% dos 0 expedidos</footer>
-              </a>
-              <div class="acom-metric" style="--accent:#c85e51">
-                <label>Outras situações</label>
-                <strong id="kpi-proto-outras">0</strong>
-                <footer>Diferença a conciliar · não é ocorrência confirmada</footer>
               </div>
             </div>
 
@@ -79,7 +80,7 @@
             <div class="acom-flowbox" id="flow-operacao">
               <div class="acom-flowtop">
                 <b>Fluxo da operação</b>
-                <span id="flow-resumo">0 saídas · —% das entradas do dia</span>
+                <span id="flow-resumo">0 saídas</span>
               </div>
               <div class="acom-flowbar"><span id="flow-bar" style="width:0%"></span></div>
               <div class="acom-flowlabels">
@@ -170,7 +171,7 @@
                 <button type="button" class="acom-chip on acom-quick-filter" data-filter="todos">Todos</button>
                 <button type="button" class="acom-chip acom-quick-filter" data-filter="criticos">⚠ Críticos</button>
                 <button type="button" class="acom-chip acom-quick-filter" data-filter="sem_entrega">Sem entrega</button>
-                <button type="button" class="acom-chip acom-quick-filter" data-filter="com_ocorrencia">Com ocorrência</button>
+                <button type="button" class="acom-chip acom-quick-filter" data-filter="com_ocorrencia">Encerrado c/ ocorrência</button>
                 <button type="button" class="acom-chip acom-quick-filter" data-filter="em_andamento">Em andamento</button>
                 <button type="button" class="acom-chip acom-quick-filter" data-filter="finalizados">Finalizados</button>
               </div>

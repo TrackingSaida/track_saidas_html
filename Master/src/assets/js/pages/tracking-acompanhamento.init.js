@@ -59,6 +59,11 @@
     return div.innerHTML;
   }
 
+  function fmtPct(n) {
+    if (n == null || Number.isNaN(Number(n))) return "—";
+    return String(n).replace(".", ",") + "%";
+  }
+
   async function fetchWithCreds(url) {
     const res = await fetch(url, {
       method: "GET",
@@ -115,13 +120,28 @@
 
   function progressParts(row) {
     const c = compositionOf(row);
+    const title = `${c.pctEntregue}% entregue · ${c.pctOcorrencia}% ocorrência · ${c.pctEmAberto}% em aberto`;
+    const segments = [];
+    if (c.pctEntregue > 0) {
+      segments.push(`<b class="acom-progress__entregue" style="width:${c.pctEntregue}%"></b>`);
+    }
+    if (c.pctOcorrencia > 0) {
+      segments.push(`<b class="acom-progress__ocorrencia" style="width:${c.pctOcorrencia}%"></b>`);
+    }
+    if (c.pctEmAberto > 0) {
+      segments.push(`<b class="acom-progress__aberto" style="width:${c.pctEmAberto}%"></b>`);
+    }
     const html =
-      `<span class="acom-progress acom-progress--stack" title="${c.pctEntregue}% entregue · ${c.pctOcorrencia}% ocorrência · ${c.pctEmAberto}% em aberto">` +
-      `<b class="acom-progress__entregue" style="width:${c.pctEntregue}%"></b>` +
-      `<b class="acom-progress__ocorrencia" style="width:${c.pctOcorrencia}%"></b>` +
-      `<b class="acom-progress__aberto" style="width:${c.pctEmAberto}%"></b>` +
+      `<div class="acom-progress-cell" aria-label="${escapeHtml(title)}">` +
+      `<span class="acom-progress acom-progress--stack" title="${escapeHtml(title)}">` +
+      segments.join("") +
       `</span>` +
-      `<span class="acom-pct">${c.pctEntregue}% · ${c.pctOcorrencia}% · ${c.pctEmAberto}%</span>`;
+      `<div class="acom-progress-legend" aria-hidden="true">` +
+      `<span class="acom-progress-legend__item acom-progress-legend__item--entregue"><span class="acom-progress-swatch"></span><b>${c.pctEntregue}%</b> entregue</span>` +
+      `<span class="acom-progress-legend__item acom-progress-legend__item--ocorrencia"><span class="acom-progress-swatch"></span><b>${c.pctOcorrencia}%</b> ocorrência</span>` +
+      `<span class="acom-progress-legend__item acom-progress-legend__item--aberto"><span class="acom-progress-swatch"></span><b>${c.pctEmAberto}%</b> em aberto</span>` +
+      `</div>` +
+      `</div>`;
     return { pct: c.pctEntregue, html, composition: c };
   }
 
@@ -148,16 +168,57 @@
       (row.entregues_d1 || 0) > 0 ||
       !!row.estado_d1;
     if (!hasAny) return "";
-    const d0 = row.pct_d0 != null ? `${row.pct_d0}%` : "—";
+    const d0 = row.pct_d0 != null ? fmtPct(row.pct_d0) : "—";
     let d1;
     if (row.estado_d1 === "em_aberto" && !(row.entregues_d1 > 0)) {
       d1 = "em aberto";
     } else if (row.pct_d1 != null) {
-      d1 = `${row.pct_d1}%`;
+      d1 = fmtPct(row.pct_d1);
     } else {
       d1 = "—";
     }
-    return `<span class="acom-prazo-chip">D+0 ${escapeHtml(String(d0))} · D+1 ${escapeHtml(String(d1))}</span>`;
+    return (
+      `<span class="acom-prazo-chips">` +
+      `<span class="acom-prazo-chip" title="D+0">Mesmo dia ${escapeHtml(String(d0))}</span>` +
+      `<span class="acom-prazo-chip" title="D+1">Dia seguinte ${escapeHtml(String(d1))}</span>` +
+      `</span>`
+    );
+  }
+
+  function prazoBlocksHtml(row) {
+    if (!row) return "";
+    const hasAny =
+      row.pct_d0 != null ||
+      row.pct_d1 != null ||
+      (row.entregues_d0 || 0) > 0 ||
+      (row.entregues_d1 || 0) > 0 ||
+      !!row.estado_d1;
+    if (!hasAny) return "";
+
+    const d0Count = Number(row.entregues_d0) || 0;
+    const d1Count = Number(row.entregues_d1) || 0;
+    const d0Pct = row.pct_d0 != null ? fmtPct(row.pct_d0) : "—";
+    const d1EmAberto = row.estado_d1 === "em_aberto" && !(row.entregues_d1 > 0);
+    const d1Foot = d1EmAberto
+      ? "janela em aberto"
+      : row.pct_d1 != null
+        ? `${fmtPct(row.pct_d1)} das saídas`
+        : "—";
+
+    return (
+      `<div class="acom-prazo-blocks">` +
+      `<div class="acom-prazo-block" title="D+0">` +
+      `<label>No mesmo dia</label>` +
+      `<strong>${d0Count} entregues</strong>` +
+      `<footer>${escapeHtml(d0Pct)} das saídas</footer>` +
+      `</div>` +
+      `<div class="acom-prazo-block" title="D+1">` +
+      `<label>No dia seguinte</label>` +
+      `<strong>${d1Count} entregues</strong>` +
+      `<footer>${escapeHtml(d1Foot)}</footer>` +
+      `</div>` +
+      `</div>`
+    );
   }
 
   function matchesPrazoFilter(row) {
@@ -210,15 +271,15 @@
     if (agrupar === "regiao") {
       if (!(row.pedidos > 0)) return '<span class="acom-status blue">Sem dados</span>';
       if ((row.entregues || 0) === 0) return '<span class="acom-status red">Sem entregas registradas</span>';
-      return progressParts(row).html;
+      return '<span class="acom-status green">Com entregas</span>';
     }
     const status = Op.deriveStatus
       ? Op.deriveStatus(row, now)
       : { key: "em_andamento", label: "Em andamento" };
     const map = {
       sem_entrega: "red",
-      critico: "amber",
       com_ocorrencia: "amber",
+      quase_concluido: "blue",
       finalizado: "green",
       em_andamento: "blue",
     };
@@ -300,26 +361,37 @@
     const saidas = totais.saidas ?? 0;
     const entregues = totais.entregues ?? 0;
     const emRota = totais.em_rota ?? 0;
+    const ocorrencias = totais.ausente_ou_ocorrencias ?? 0;
     const aguardando =
       totais.aguardando_saida != null ? totais.aguardando_saida : Math.max(0, entradas - saidas);
-    const outras =
-      totais.outras_situacoes != null
-        ? totais.outras_situacoes
-        : Math.max(0, saidas - entregues - emRota);
     const pctEnt = saidas > 0 ? Math.round((100 * entregues) / saidas) : 0;
+    const pctEmRota = saidas > 0 ? Math.round((100 * emRota) / saidas) : 0;
+    const pctOcorr = saidas > 0 ? Math.round((100 * ocorrencias) / saidas) : 0;
     const pctFluxo = entradas > 0 ? Math.min(100, Math.round((100 * saidas) / entradas)) : 0;
-    const pctTxt =
-      entradas > 0
-        ? Number(totais.pct_saida_sobre_entrada != null ? totais.pct_saida_sobre_entrada : pctFluxo).toFixed(1)
-        : "—";
 
     set("kpi-proto-entradas", String(entradas));
     set("kpi-proto-aguardando", String(aguardando));
     set("kpi-proto-em-rota", String(emRota));
-    set("kpi-proto-entregues", String(entregues));
-    set("kpi-proto-entregues-foot", `${pctEnt}% dos ${saidas} expedidos · Ver pedidos →`);
-    set("kpi-proto-outras", String(outras));
-    set("flow-resumo", `${saidas} saídas · ${pctTxt}% das entradas do dia`);
+    set(
+      "kpi-proto-em-rota-foot",
+      saidas > 0 ? `${pctEmRota}% ainda na rua · Ver →` : "Ver pedidos →"
+    );
+    set("kpi-proto-entregues", `${pctEnt}%`);
+    set("kpi-proto-entregues-sub", `${entregues} de ${saidas} expedidos`);
+    set("kpi-proto-entregues-foot", "Ver pedidos →");
+    const entreguesBar = qs("#kpi-proto-entregues-bar");
+    if (entreguesBar) entreguesBar.style.width = pctEnt + "%";
+    set("kpi-proto-ocorrencias", String(ocorrencias));
+    set(
+      "kpi-proto-ocorrencias-foot",
+      saidas > 0 ? `${pctOcorr}% dos expedidos · Ver →` : "Ver pedidos →"
+    );
+    set(
+      "flow-resumo",
+      entradas > 0
+        ? `${saidas} saídas · ${pctFluxo}% das entradas`
+        : `${saidas} saídas`
+    );
     set("flow-recebidos", `Recebidos ${entradas}`);
     set("flow-expedidos", `Expedidos ${saidas}`);
     set("flow-em-rota", `Em rota ${emRota}`);
@@ -374,18 +446,14 @@
   function updateTriagem(items) {
     const list = items || [];
     const now = new Date();
-    const semEntrega = list.filter((r) => (r.pedidos || 0) > 0 && (r.entregues || 0) === 0).length;
-    const carga = list.filter((r) => (r.em_rota || 0) >= 50).length;
-    const semRota = list.filter(
-      (r) =>
-        (r.pedidos || 0) > 0 &&
-        Op.rotaStatusKey &&
-        Op.rotaStatusKey(r) === "sem_rota" &&
-        !(Op.isFinalizadoCompleto && Op.isFinalizadoCompleto(r))
-    ).length;
-    const comOcorrencia = list.filter(
-      (r) => (r.em_rota || 0) === 0 && (r.ausente_ou_ocorrencias || 0) > 0
-    ).length;
+    const match = (filter) =>
+      Op.matchesQuickFilter
+        ? list.filter((r) => Op.matchesQuickFilter(r, filter, now)).length
+        : 0;
+    const semEntrega = match("sem_entrega");
+    const carga = match("carga_alta");
+    const semRota = match("sem_rota");
+    const comOcorrencia = match("com_ocorrencia");
     const setTxt = (id, val) => {
       const el = qs("#" + id);
       if (el) el.textContent = val;
@@ -397,7 +465,7 @@
     setTxt("triagem-sem-rota-title", `${semRota} sem rota no Rotevo`);
     setTxt(
       "triagem-ocorrencia-title",
-      `${comOcorrencia} com ocorrência`
+      `${comOcorrencia} encerrado` + (comOcorrencia === 1 ? "" : "s") + ` com ocorrência`
     );
     setTxt(
       "triagem-carga-title",
@@ -409,6 +477,10 @@
   function updateChipCounts(items) {
     const now = new Date();
     const list = items || [];
+    const match = (filter) =>
+      Op.matchesQuickFilter
+        ? list.filter((r) => Op.matchesQuickFilter(r, filter, now)).length
+        : 0;
     const criticos = list.filter((r) =>
       agrupar === "regiao"
         ? (r.pedidos || 0) > 0 && (r.entregues || 0) === 0
@@ -418,19 +490,19 @@
             ? Op.isCritico(r, now)
             : (r.entregues || 0) === 0
     ).length;
-    const sem = list.filter((r) => (r.entregues || 0) === 0 && (r.pedidos || 0) > 0).length;
-    const comOcorrencia = list.filter(
-      (r) => (r.em_rota || 0) === 0 && (r.ausente_ou_ocorrencias || 0) > 0
-    ).length;
+    const sem = match("sem_entrega");
+    const comOcorrencia = match("com_ocorrencia");
+    const emAndamento = match("em_andamento");
+    const finalizados = match("finalizados");
     qsa(".acom-quick-filter").forEach((btn) => {
       const f = btn.getAttribute("data-filter");
       let label = btn.textContent.replace(/\s*\(\d+\)\s*$/, "").trim();
       if (f === "criticos") label = `⚠ Críticos (${criticos})`;
       else if (f === "sem_entrega") label = `Sem entrega (${sem})`;
-      else if (f === "com_ocorrencia") label = `Com ocorrência (${comOcorrencia})`;
+      else if (f === "com_ocorrencia") label = `Encerrado c/ ocorrência (${comOcorrencia})`;
       else if (f === "todos") label = "Todos";
-      else if (f === "em_andamento") label = "Em andamento";
-      else if (f === "finalizados") label = "Finalizados";
+      else if (f === "em_andamento") label = `Em andamento (${emAndamento})`;
+      else if (f === "finalizados") label = `Finalizados (${finalizados})`;
       btn.textContent = label;
     });
   }
@@ -545,18 +617,13 @@
   }
 
   function compositionBanner(row, { withMotivo } = { withMotivo: true }) {
-    const c = compositionOf(row);
     const prog = progressParts(row);
     const motivo =
       withMotivo && Op.motivoCobranca ? Op.motivoCobranca(row, new Date()) : null;
-    const chip = prazoChipHtml(row);
     return (
       (motivo ? `<div class="acom-cobranca">${escapeHtml(motivo.phrase)}</div>` : "") +
       `<div class="acom-composition">${prog.html}</div>` +
-      `<div class="acom-minirows">` +
-      `<span>${c.pctEntregue}% entregue · ${c.pctOcorrencia}% ocorrência · ${c.pctEmAberto}% em aberto</span>` +
-      (chip || "") +
-      `</div>`
+      prazoBlocksHtml(row)
     );
   }
 
@@ -717,7 +784,9 @@
           `<tr data-row-key="${escapeHtml(key)}">` +
           `<td><strong>${escapeHtml(r.motoboy_nome || "")}</strong>` +
           `<div class="acom-secondary">${escapeHtml(secondary)}</div>` +
-          `<div class="acom-secondary">${rotaChip(r)}${prazoChip ? " " + prazoChip : ""}</div></td>` +
+          `<div class="acom-secondary">${rotaChip(r)}</div>` +
+          (prazoChip ? `<div class="acom-secondary acom-secondary--prazo">${prazoChip}</div>` : "") +
+          `</td>` +
           `<td><strong>${escapeHtml(labelRegiao(cep))}</strong></td>` +
           `<td>${r.pedidos}</td>` +
           `<td>${r.entregues}</td>` +
@@ -846,76 +915,11 @@
         entregues: 0,
         em_rota: 0,
         aguardando_saida: 0,
-        outras_situacoes: 0,
+        ausente_ou_ocorrencias: 0,
       });
       updateTriagem([]);
       updatePagerInfo(0, 0);
     }
-  }
-
-  function exportCsv() {
-    const rows = applyClientFilters(cachedItems);
-    if (!rows.length) {
-      window.alert("Nenhum registro para exportar.");
-      return;
-    }
-    let header;
-    let lines;
-    if (agrupar === "regiao") {
-      header = ["regiao", "pacotes", "entregues", "em_rota", "ocorrencias", "responsaveis", "sla", "pct_d0", "pct_d1"];
-      lines = rows.map((r) =>
-        [
-          r.regiao || "SEM_CEP",
-          r.pedidos,
-          r.entregues,
-          r.em_rota,
-          r.ausente_ou_ocorrencias ?? 0,
-          r.responsaveis ?? 0,
-          r.sla ?? "",
-          r.pct_d0 ?? "",
-          r.pct_d1 ?? "",
-        ].join(";")
-      );
-    } else {
-      header = [
-        "data",
-        "motoboy",
-        "cep_predominante",
-        "pedidos",
-        "entregues",
-        "em_rota",
-        "ocorrencias",
-        "rota_status",
-        "sla",
-        "pct_d0",
-        "pct_d1",
-      ];
-      lines = rows.map((r) =>
-        [
-          r.data || "",
-          `"${String(r.motoboy_nome || "").replace(/"/g, '""')}"`,
-          r.cep_predominante || "",
-          r.pedidos,
-          r.entregues,
-          r.em_rota,
-          r.ausente_ou_ocorrencias ?? 0,
-          r.rota_status || r.rota || "",
-          r.sla ?? "",
-          r.pct_d0 ?? "",
-          r.pct_d1 ?? "",
-        ].join(";")
-      );
-    }
-    const blob = new Blob([[header.join(";"), ...lines].join("\n")], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    const data = (qs("#flt-data") && qs("#flt-data").value) || todayYMD();
-    a.href = url;
-    a.download = `acompanhamento_${agrupar}_${data}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   function scrollToWorkspace() {
@@ -933,7 +937,6 @@
     });
 
     qs("#btnAtualizar")?.addEventListener("click", () => refresh());
-    qs("#btnExportarAcomp")?.addEventListener("click", () => exportCsv());
     qs("#flt-data")?.addEventListener("change", () => refresh());
 
     qs("#flt-busca")?.addEventListener("input", (ev) => {
