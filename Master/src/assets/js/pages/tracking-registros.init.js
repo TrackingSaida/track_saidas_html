@@ -952,6 +952,7 @@ function augmentEntregadoresFromRows(rows){
         var tamanho = podeTamanho
           ? '<button type="button" class="reg-acao" title="Tamanho do pacote" aria-label="Tamanho do pacote" aria-haspopup="menu" data-tamanho="' + attr(rid) + '"><i class="ri-box-3-line"></i></button>'
           : "";
+        var removerLeitura = '<button type="button" class="reg-acao text-danger" title="Remover leitura" aria-label="Remover leitura" data-remover-leitura="' + attr(rid) + '" data-codigo="' + attr(r.codigo_exibicao || r.codigo || "") + '"><i class="ri-delete-bin-line"></i></button>';
         return `
           <tr data-id="${attr(rid)}" class="${rowClass}">
             <td class="reg-col-chk"><input type="checkbox" class="rowchk form-check-input" aria-label="Selecionar ${attr(r.codigo_exibicao || r.codigo)}" /></td>
@@ -969,7 +970,7 @@ function augmentEntregadoresFromRows(rows){
             </td>
             <td class="reg-col-base reg-base" data-col="base">${escapeHtml(r.seller || "-")}</td>
             <td class="reg-col-entrada" data-col="entrada" title="${attr(r.tsEntradaFmt)}">${escapeHtml(r.tsEntradaCurto || "-")}</td>
-            <td class="reg-col-acoes">${etiqueta}${tamanho}</td>
+            <td class="reg-col-acoes">${etiqueta}${tamanho}${removerLeitura}</td>
           </tr>`;
       })
       .join("");
@@ -1405,6 +1406,15 @@ function setupPagerEvents() {
           return;
         }
         abrirMenuTamanho(btnTamanho, [btnTamanho.getAttribute("data-tamanho")]);
+        return;
+      }
+      var btnRemoverLeitura = e.target.closest("[data-remover-leitura]");
+      if (btnRemoverLeitura) {
+        e.preventDefault();
+        e.stopPropagation();
+        var idRemover = btnRemoverLeitura.getAttribute("data-remover-leitura");
+        var codigoRemover = btnRemoverLeitura.getAttribute("data-codigo") || "";
+        if (idRemover) removerLeituraPedido(idRemover, codigoRemover);
         return;
       }
       if (e.target.closest(".reg-col-chk")) return;
@@ -1932,6 +1942,67 @@ function setupPagerEvents() {
     }
   }
 
+  async function removerLeituraPedido(idSaida, codigo) {
+    if (!idSaida) return false;
+    if (!window.TrackAPI || typeof window.TrackAPI.avaliarRemocaoLeitura !== "function") {
+      notify("API de remoção de leitura não disponível.", "error");
+      return false;
+    }
+    try {
+      var avaliacao = await window.TrackAPI.avaliarRemocaoLeitura(idSaida);
+      if (!avaliacao.ok || !avaliacao.data || !avaliacao.data.pode_remover) {
+        var motivo =
+          (avaliacao.data && avaliacao.data.motivo_bloqueio) ||
+          avaliacao.error ||
+          "Esta leitura não pode ser removida.";
+        notify(String(motivo), "warning");
+        return false;
+      }
+
+      var textoCodigo = codigo ? ("Remover o código " + codigo + "?") : "Remover esta leitura?";
+      var confirm;
+      if (window.Swal) {
+        confirm = await Swal.fire({
+          icon: "warning",
+          title: "Remover leitura?",
+          text: textoCodigo,
+          showCancelButton: true,
+          confirmButtonText: "Remover",
+          cancelButtonText: "Cancelar",
+          confirmButtonColor: "#dc3545",
+        });
+      } else {
+        confirm = { isConfirmed: window.confirm(textoCodigo) };
+      }
+      if (!confirm || !confirm.isConfirmed) return false;
+
+      var resp = await window.TrackAPI.removerLeitura(idSaida);
+      if (!resp.ok) {
+        var errMsg =
+          resp.error ||
+          (resp.data && resp.data.detail && (resp.data.detail.message || resp.data.detail)) ||
+          "Falha ao remover leitura.";
+        notify(String(errMsg), "error");
+        return false;
+      }
+
+      notify(codigo ? ("Leitura removida · " + codigo) : "Leitura removida.", "success");
+      if (typeof bustListCache === "function") bustListCache();
+      if (typeof refresh === "function") refresh(true);
+      var efeito = resp.data && resp.data.efeito ? String(resp.data.efeito) : "";
+      var registroApagado = efeito === "apagar_registro" || efeito === "remover_coleta";
+      if (registroApagado) {
+        closeDetailPanel();
+      } else if (typeof openDetailPanel === "function") {
+        openDetailPanel(idSaida);
+      }
+      return true;
+    } catch (err) {
+      notify(err && err.message ? err.message : "Erro ao remover leitura.", "error");
+      return false;
+    }
+  }
+
   function closeDetailPanel() {
     if (detailOverlay) detailOverlay.classList.remove("show");
     if (detailPanel) detailPanel.classList.remove("open");
@@ -2093,23 +2164,23 @@ function setupPagerEvents() {
       var bloqueioBadgeHtml = bloqueadoAusencias
         ? '<span class="badge bg-danger ms-1 align-middle">Bloqueado por ausências</span>'
         : "";
-      var acoesHtml = "";
-      if (podeLiberar || podeCancelar || podeReverterCancelado || hasPhotos) {
-        acoesHtml = '<div class="pedido-actions d-flex flex-wrap align-items-center gap-2 mt-2 mb-1">';
-        if (podeLiberar) {
-          acoesHtml += '<button type="button" class="btn btn-sm btn-warning" id="btn-liberar-nova-tentativa">Liberar nova tentativa</button>';
-        }
-        if (hasPhotos) {
-          acoesHtml += '<button type="button" class="btn btn-sm btn-outline-primary" id="btn-export-comprovante">Baixar / compartilhar comprovante</button>';
-        }
-        if (podeReverterCancelado) {
-          acoesHtml += '<button type="button" class="btn btn-sm btn-outline-warning" id="btn-reverter-cancelamento">Reverter cancelamento</button>';
-        }
-        if (podeCancelar) {
-          acoesHtml += '<button type="button" class="btn btn-sm btn-cancel-ghost" id="btn-cancelar-pedido">Cancelar pedido</button>';
-        }
-        acoesHtml += "</div>";
+      var codigoDetalhe = saida.codigo_exibicao || saida.codigo || "";
+      var acoesHtml =
+        '<div class="pedido-actions d-flex flex-wrap align-items-center gap-2 mt-2 mb-1">' +
+          '<button type="button" class="btn btn-sm btn-outline-danger" id="btn-remover-leitura" data-codigo="' + attr(codigoDetalhe) + '">Remover leitura</button>';
+      if (podeLiberar) {
+        acoesHtml += '<button type="button" class="btn btn-sm btn-warning" id="btn-liberar-nova-tentativa">Liberar nova tentativa</button>';
       }
+      if (hasPhotos) {
+        acoesHtml += '<button type="button" class="btn btn-sm btn-outline-primary" id="btn-export-comprovante">Baixar / compartilhar comprovante</button>';
+      }
+      if (podeReverterCancelado) {
+        acoesHtml += '<button type="button" class="btn btn-sm btn-outline-warning" id="btn-reverter-cancelamento">Reverter cancelamento</button>';
+      }
+      if (podeCancelar) {
+        acoesHtml += '<button type="button" class="btn btn-sm btn-cancel-ghost" id="btn-cancelar-pedido">Cancelar pedido</button>';
+      }
+      acoesHtml += "</div>";
 
       var ultimoTs = null;
       if (historico.length) {
@@ -2266,6 +2337,15 @@ function setupPagerEvents() {
 
       if (detailContent) detailContent.innerHTML = pedidoHtml;
 
+      var btnRemoverLeitura = document.getElementById("btn-remover-leitura");
+      if (btnRemoverLeitura) {
+        btnRemoverLeitura.addEventListener("click", async function() {
+          btnRemoverLeitura.disabled = true;
+          var codigoBtn = btnRemoverLeitura.getAttribute("data-codigo") || codigoDetalhe || "";
+          await removerLeituraPedido(idSaida, codigoBtn);
+          if (btnRemoverLeitura.isConnected) btnRemoverLeitura.disabled = false;
+        });
+      }
       var btnLiberar = document.getElementById("btn-liberar-nova-tentativa");
       if (btnLiberar) {
         btnLiberar.addEventListener("click", async function() {
