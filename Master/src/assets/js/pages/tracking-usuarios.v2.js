@@ -1311,13 +1311,17 @@ async function saveUser(ev) {
 
             // extrai detalhes do erro
             let mensagem = "Erro ao salvar.";
+            let usarHtml = false;
             try {
                 const json = await resp.json();
                 if (json.detail) {
                     if (Array.isArray(json.detail)) {
                         mensagem = json.detail.map(e => `• ${e.msg}`).join("<br>");
+                        usarHtml = true;
+                    } else if (typeof json.detail === "object" && json.detail.message) {
+                        mensagem = String(json.detail.message);
                     } else {
-                        mensagem = json.detail;
+                        mensagem = String(json.detail);
                     }
                 }
             } catch {}
@@ -1325,7 +1329,7 @@ async function saveUser(ev) {
             Swal.fire({
                 icon: "error",
                 title: "Erro ao salvar",
-                html: mensagem
+                ...(usarHtml ? { html: mensagem } : { text: mensagem }),
             });
 
             return;
