@@ -127,6 +127,8 @@
 
   const SCAN_DEBOUNCE_MS = 1500;
   const recentCodes = new Map();
+  let modoRemoverLeitura = false;
+
   function isRecentlyScanned(codigo) {
     const key = String(codigo || "").trim();
     if (!key) return true;
@@ -138,6 +140,48 @@
     if (key) recentCodes.set(key, Date.now());
   }
 
+  function setModoRemoverLeitura(ativo) {
+    modoRemoverLeitura = !!ativo;
+    const btn = $("btnRemoverPorLeitura");
+    const banner = $("banner-remover-leitura");
+    if (btn) {
+      btn.classList.toggle("btn-danger", modoRemoverLeitura);
+      btn.classList.toggle("btn-outline-danger", !modoRemoverLeitura);
+      btn.innerHTML = modoRemoverLeitura
+        ? '<i class="ri-arrow-go-back-line me-1"></i>Voltar a registrar'
+        : '<i class="ri-delete-bin-line me-1"></i>Remover por leitura';
+    }
+    if (banner) banner.classList.toggle("d-none", !modoRemoverLeitura);
+  }
+
+  function detalheErro(data) {
+    const detail = data?.detail;
+    if (typeof detail === "string" && detail) return detail;
+    if (detail && typeof detail.message === "string") return detail.message;
+    if (typeof data?.message === "string") return data.message;
+    return null;
+  }
+
+  async function removerLeituraPorCodigoWeb(codigo) {
+    const { ok, data, status } = await req("/leituras/remover-por-codigo", {
+      method: "POST",
+      body: JSON.stringify({ codigo, fluxo: "entrada" }),
+    });
+    if (status === 401) {
+      showMsg("erro", "Sessão expirada. Faça login novamente.");
+      return { ok: false, tipo: "auth" };
+    }
+    if (!ok) {
+      showMsg("erro", detalheErro(data) || "Este código não está na leitura.");
+      return { ok: false, tipo: "remocao_bloqueada" };
+    }
+    const codigoRemovido = String(data?.codigo || codigo).trim();
+    showMsg("info", "Removido · " + codigoRemovido);
+    if (inpCod) { inpCod.value = ""; inpCod.focus(); }
+    await refreshResumo();
+    return { ok: true, tipo: "removido", codigo: codigoRemovido };
+  }
+
   async function registrarCodigo(raw, origem) {
     const codigo = String(raw || "").trim();
     if (!codigo || busy) return { ok: false, tipo: "busy" };
@@ -147,8 +191,14 @@
     }
 
     busy = true;
-    markScanned(codigo);
     try {
+      if (modoRemoverLeitura) {
+        const out = await removerLeituraPorCodigoWeb(codigo);
+        if (out?.ok) markScanned(codigo);
+        return out;
+      }
+
+      markScanned(codigo);
       const { ok, data, status } = await req("/entradas/ler", {
         method: "POST",
         body: JSON.stringify({ codigo, origem: origem || "manual" }),
@@ -184,6 +234,11 @@
   }
 
   btnReg?.addEventListener("click", () => registrarCodigo(inpCod?.value, "manual"));
+  $("btnRemoverPorLeitura")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    setModoRemoverLeitura(!modoRemoverLeitura);
+    inpCod?.focus();
+  });
   inpCod?.addEventListener("keydown", (ev) => {
     if (ev.key === "Enter") {
       ev.preventDefault();

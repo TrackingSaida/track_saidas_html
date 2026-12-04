@@ -164,6 +164,131 @@ function dataOperacaoAtual() {
   return DATA_OPERACAO || hojeBR();
 }
 
+let modoRemoverLeitura = false;
+
+function setModoRemoverLeitura(ativo) {
+  modoRemoverLeitura = !!ativo;
+  const btn = qs("#btnRemoverPorLeitura");
+  const banner = qs("#banner-remover-leitura");
+  if (btn) {
+    btn.classList.toggle("btn-danger", modoRemoverLeitura);
+    btn.classList.toggle("btn-outline-danger", !modoRemoverLeitura);
+    btn.innerHTML = modoRemoverLeitura
+      ? '<i class="ri-arrow-go-back-line me-1"></i>Voltar a registrar'
+      : '<i class="ri-delete-bin-line me-1"></i>Remover por leitura';
+  }
+  if (banner) banner.classList.toggle("d-none", !modoRemoverLeitura);
+}
+
+function baseIdSelecionada() {
+  const opt = qs("#selBase")?.selectedOptions?.[0];
+  const raw = opt?.getAttribute("data-id");
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function detalheErroRemocao(data) {
+  const detail = data?.detail;
+  if (typeof detail === "string" && detail) return detail;
+  if (detail && typeof detail.message === "string") return detail.message;
+  if (typeof data?.message === "string") return data.message;
+  return null;
+}
+
+async function removerLeituraColetaPorCodigo(codigo) {
+  const baseId = baseIdSelecionada();
+  const payload = {
+    codigo,
+    fluxo: "coleta",
+    data_operacao: dataOperacaoAtual(),
+  };
+  if (baseId) payload.base_id = baseId;
+  const baseNome = qs("#selBase")?.value;
+  if (baseNome) payload.base = baseNome;
+
+  const local = COLETAS.find((c) => c.codigo === codigo);
+  // Pendente local (ainda não gravado): remove só da lista, sem API.
+  if (local && (!local.id_saida || local.status !== "enviado")) {
+    COLETAS = COLETAS.filter((c) => c.codigo !== codigo);
+    renderTabela();
+    toast("Removido · " + codigo, true);
+    Sound.play("ok");
+    const inpLocal = qs("#codigo");
+    if (inpLocal) { inpLocal.value = ""; inpLocal.focus(); }
+    return true;
+  }
+
+  const r = await fetch(`${getBaseUrl()}/leituras/remover-por-codigo`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    toast(detalheErroRemocao(data) || "Este código não está na leitura.", false);
+    Sound.play("err");
+    return false;
+  }
+  const codigoRemovido = String(data?.codigo || codigo).trim();
+  COLETAS = COLETAS.filter((c) => c.codigo !== codigoRemovido);
+  renderTabela();
+  if (BASE_ATUAL) await atualizarResumoBaseSelecionada(BASE_ATUAL);
+  toast("Removido · " + codigoRemovido, true);
+  Sound.play("ok");
+  const inp = qs("#codigo");
+  if (inp) { inp.value = ""; inp.focus(); }
+  return true;
+}
+
+async function removerLeituraColetaPorId(idSaida, codigo) {
+  const avaliacaoRes = await fetch(`${getBaseUrl()}/leituras/${encodeURIComponent(idSaida)}/remocao`, {
+    credentials: "include",
+    headers: { Accept: "application/json" },
+  });
+  const avaliacao = await avaliacaoRes.json().catch(() => ({}));
+  if (!avaliacaoRes.ok || !avaliacao?.pode_remover) {
+    const motivo = avaliacao?.motivo_bloqueio || detalheErroRemocao(avaliacao) || "Esta leitura não pode ser removida.";
+    toast(motivo, false);
+    Sound.play("warn");
+    return false;
+  }
+
+  if (window.Swal) {
+    const confirm = await Swal.fire({
+      icon: "warning",
+      title: "Remover leitura?",
+      text: codigo ? `Remover o código ${codigo}?` : "Deseja remover esta leitura de coleta?",
+      showCancelButton: true,
+      confirmButtonText: "Remover",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#dc3545",
+    });
+    if (!confirm.isConfirmed) return false;
+  } else if (!window.confirm(codigo ? `Remover o código ${codigo}?` : "Remover esta leitura?")) {
+    return false;
+  }
+
+  const r = await fetch(`${getBaseUrl()}/leituras/${encodeURIComponent(idSaida)}/remover`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({}),
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    toast(detalheErroRemocao(data) || "Falha ao remover leitura.", false);
+    Sound.play("err");
+    return false;
+  }
+  COLETAS = COLETAS.filter((c) => c.id_saida != idSaida && c.codigo !== codigo);
+  renderTabela();
+  if (BASE_ATUAL) await atualizarResumoBaseSelecionada(BASE_ATUAL);
+  toast("Leitura removida.", true);
+  Sound.play("ok");
+  return true;
+}
+
 function isModoRetroativo() {
   const hoje = hojeBR();
   return !!(DATA_OPERACAO && DATA_OPERACAO < hoje);
@@ -1073,14 +1198,16 @@ async function registrarCodigoComLog(origem = "teclado") {
     markEnvioMetric(leituraMetric);
 
     const antes = COLETAS.length;
-    registrarCodigo(); // fluxo original (inclui envio automático)
+    await registrarCodigo(); // fluxo original (inclui envio automático)
     const depois = COLETAS.length;
 
-    if (!raw) resultado = "codigo_vazio";
+    if (modoRemoverLeitura) {
+      resultado = depois < antes ? "remocao_ok" : "remocao";
+    } else if (!raw) resultado = "codigo_vazio";
     else if (depois === antes) resultado = "duplicado_ou_invalido";
     else resultado = "coleta_registrada";
   } finally {
-    const sucesso = resultado === "coleta_registrada";
+    const sucesso = resultado === "coleta_registrada" || resultado === "remocao_ok";
 
     markRespostaMetric(leituraMetric, sucesso, resultado);
 
@@ -1105,7 +1232,7 @@ async function registrarCodigoComLog(origem = "teclado") {
 
 
 /* =================== Registro e Envio =================== */
-function registrarCodigo() {
+async function registrarCodigo() {
   const baseSel = qs("#selBase")?.value;
   const codRaw = qs("#codigo")?.value;
 
@@ -1120,6 +1247,12 @@ function registrarCodigo() {
   }
 
   const codigo = parsed.codigo;
+
+  if (modoRemoverLeitura) {
+    await removerLeituraColetaPorCodigo(codigo);
+    return;
+  }
+
   const servico = parsed.servico;
 
   
@@ -2140,8 +2273,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     const btn = e.target.closest("[data-remove]");
     if (!btn) return;
     const cod = btn.dataset.remove;
+    const item = COLETAS.find((c) => c.codigo === cod);
+    // Já gravado: usa a regra unificada da API. Pendente local: só tira da lista.
+    if (item?.id_saida && item.status === "enviado") {
+      await removerLeituraColetaPorId(item.id_saida, cod);
+      return;
+    }
     COLETAS = COLETAS.filter(c => c.codigo !== cod);
     renderTabela();
+  });
+
+  qs("#btnRemoverPorLeitura")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    setModoRemoverLeitura(!modoRemoverLeitura);
+    qs("#codigo")?.focus();
   });
 
   // Modo Monitor: estado inicial e botão
@@ -2262,12 +2407,14 @@ function registrarLeituraAuto({ codigo = null, origemForcada = null } = {}) {
             const code = barcodes[0].rawValue || "";
             if (inputCodigo) inputCodigo.value = code;
 const res = await registrarLeituraAuto({ codigo: code });
-if (res?.sucesso) {
+if (res?.resultado === "remocao_ok") {
+  showMsg("info", "Removido");
+} else if (res?.sucesso) {
   totalLidos++;
   atualizarContador();
   showMsg("info", `Registrado ✓ (${totalLidos})`);
-} else if (res?.resultado === "duplicado_ou_invalido") {
-  showMsg("alerta", "Duplicado/Inválido");
+} else if (res?.resultado === "duplicado_ou_invalido" || res?.resultado === "remocao") {
+  showMsg("alerta", res?.resultado === "remocao" ? "Não removido" : "Duplicado/Inválido");
 }
 
           } catch (e) {
@@ -2292,12 +2439,14 @@ if (res?.sucesso) {
   const code = result.getText();
   if (inputCodigo) inputCodigo.value = code;
   registrarLeituraAuto({ codigo: result.getText() }).then((res) => {
-  if (res?.sucesso) {
+  if (res?.resultado === "remocao_ok") {
+    showMsg("info", "Removido");
+  } else if (res?.sucesso) {
     totalLidos++;
     atualizarContador();
     showMsg("info", `Registrado ✓ (${totalLidos})`);
-  } else if (res?.resultado === "duplicado_ou_invalido") {
-    showMsg("alerta", "Duplicado/Inválido");
+  } else if (res?.resultado === "duplicado_ou_invalido" || res?.resultado === "remocao") {
+    showMsg("alerta", res?.resultado === "remocao" ? "Não removido" : "Duplicado/Inválido");
   }
 });
 

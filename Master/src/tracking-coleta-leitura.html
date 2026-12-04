@@ -202,6 +202,9 @@
                     <button id="btnRegistrar" class="btn btn-success flex-fill">
                       <i class="ri-scan-line"></i> Registrar
                     </button>
+                    <button id="btnRemoverPorLeitura" type="button" class="btn btn-outline-danger flex-fill">
+                      <i class="ri-delete-bin-line me-1"></i>Remover por leitura
+                    </button>
                     <button id="btnInformarQuantidades" type="button" class="btn btn-primary flex-fill d-none" title="Lançar a coleta informando as quantidades por marketplace">
                       <i class="ri-edit-box-line"></i> Informar quantidades
                     </button>
@@ -217,6 +220,9 @@
                   </div>
                 </div>
 
+                <div id="banner-remover-leitura" class="alert alert-danger py-2 mt-3 mb-0 d-none" role="status">
+                  Aponte para o código a remover
+                </div>
                 <div id="msgArea" class="mt-3"></div>
               </div>
             </div>
@@ -334,7 +340,7 @@
     @@include("partials/vendor-scripts.html")
     @@include("partials/scan-overlay.html")
 
-<script src="assets/js/pages/tracking-coleta-leitura.init.js?v=3"></script>
+<script src="assets/js/pages/tracking-coleta-leitura.init.js?v=4"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>
