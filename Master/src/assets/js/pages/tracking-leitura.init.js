@@ -671,6 +671,68 @@ function classifyCodigo(rawInput){
 
 
 
+// ===== MODO REMOVER POR LEITURA (bip de bancada) =====
+let modoRemoverLeitura = false;
+
+function setModoRemoverLeitura(ativo) {
+  modoRemoverLeitura = !!ativo;
+  const btn = document.getElementById("btnRemoverPorLeitura");
+  const banner = document.getElementById("banner-remover-leitura");
+  if (btn) {
+    btn.classList.toggle("btn-danger", modoRemoverLeitura);
+    btn.classList.toggle("btn-outline-danger", !modoRemoverLeitura);
+    btn.innerHTML = modoRemoverLeitura
+      ? '<i class="ri-arrow-go-back-line me-1"></i>Voltar a registrar'
+      : '<i class="ri-delete-bin-line me-1"></i>Remover por leitura';
+  }
+  if (banner) banner.classList.toggle("d-none", !modoRemoverLeitura);
+}
+
+async function removerLeituraPorCodigoWeb(codigo) {
+  const motoboyId = Number(selEnt?.value || document.getElementById("entregador")?.value || 0) || null;
+  if (!motoboyId) {
+    showMsgIcon("erro", "Selecione o motoboy.");
+    Sound.play("err");
+    return { ok: false, tipo: "sem_entregador" };
+  }
+  const resp = await TrackAPI.removerLeituraPorCodigo({
+    codigo,
+    fluxo: "saida",
+    motoboy_id: motoboyId,
+  });
+  if (!resp.ok) {
+    const detail = resp.data?.detail;
+    const msg =
+      resp.error ||
+      (typeof detail === "string" && detail) ||
+      detail?.message ||
+      "Este código não está na leitura.";
+    showMsgIcon("erro", typeof msg === "string" ? msg : "Não foi possível remover.");
+    Sound.play("err");
+    return { ok: false, tipo: "remocao_bloqueada" };
+  }
+  const codigoRemovido = String(resp.data?.codigo || codigo).trim();
+  if (codigoRemovido) {
+    codigoCache.delete(codigoRemovido);
+    codigosLidosSessao.delete(codigoRemovido);
+    codigosLidosSessao.delete(codigoRemovido.toUpperCase());
+  }
+  const idRemovido = resp.data?.id_saida;
+  if (idRemovido && tbLast) {
+    const tr = tbLast.querySelector(`tr[data-id-saida="${idRemovido}"]`);
+    if (tr) {
+      rowsByKey.delete(tr.dataset.key);
+      tr.remove();
+    }
+  }
+  if (inpCod) { inpCod.value = ""; inpCod.focus(); }
+  updateSummary();
+  showMsgIcon("info", "Removido · " + codigoRemovido);
+  Sound.play("ok");
+  try { void recuperarSessaoAbertaDoServidor(); } catch (_) {}
+  return { ok: true, tipo: "removido", codigo: codigoRemovido };
+}
+
 // ===== FUNÇÃO REMOVER SAÍDA =====
 async function removerSaida(id, tr) {
   if (!id) {
@@ -678,38 +740,58 @@ async function removerSaida(id, tr) {
     return;
   }
 
-  const confirm = await Swal.fire({
-    icon: "warning",
-    title: "Remover leitura?",
-    text: "Deseja remover este registro de saída?",
-    showCancelButton: true,
-    confirmButtonText: "Sim, remover",
-    cancelButtonText: "Cancelar",
-  });
-
-  if (!confirm.isConfirmed) return;
+  const codigoLinha = (tr?.querySelector(".cod")?.textContent || "").trim();
 
   try {
-    const resp = await TrackAPI.deleteSaida(id);
-    if (!resp.ok) throw new Error(resp.error || "Falha ao remover");
+    const avaliacao = await TrackAPI.avaliarRemocaoLeitura(id);
+    if (!avaliacao.ok || !avaliacao.data?.pode_remover) {
+      const motivo =
+        avaliacao.data?.motivo_bloqueio ||
+        avaliacao.error ||
+        "Esta leitura não pode ser removida.";
+      if (tr) {
+        const st = tr.querySelector(".st");
+        if (st) st.textContent = motivo;
+        const btn = tr.querySelector(".btn-remove");
+        if (btn) btn.disabled = true;
+      }
+      showMsgIcon("alerta", motivo);
+      Sound.play("warn");
+      return;
+    }
+
+    const confirm = await Swal.fire({
+      icon: "warning",
+      title: "Remover leitura?",
+      text: codigoLinha ? `Remover o código ${codigoLinha}?` : "Deseja remover este registro de saída?",
+      showCancelButton: true,
+      confirmButtonText: "Remover",
+      cancelButtonText: "Cancelar",
+      confirmButtonColor: "#dc3545",
+    });
+
+    if (!confirm.isConfirmed) return;
+
+    const resp = await TrackAPI.removerLeitura(id);
+    if (!resp.ok) {
+      throw new Error(resp.error || resp.data?.detail?.message || "Falha ao remover");
+    }
 
     tr.remove();
     rowsByKey.delete(tr.dataset.key);
 
-    // invalida cache + permite nova leitura do mesmo código nesta sessão
-const codigo = tr?.querySelector(".cod")?.textContent;
-if (codigo) {
-  codigoCache.delete(codigo);
-  codigosLidosSessao.delete(codigo);
-}
-
+    if (codigoLinha) {
+      codigoCache.delete(codigoLinha);
+      codigosLidosSessao.delete(codigoLinha);
+    }
 
     updateSummary();
     showMsgIcon("info", "Leitura removida.");
     Sound.play("ok");
+    try { void recuperarSessaoAbertaDoServidor(); } catch (_) {}
   } catch (e) {
     console.error(e);
-    showMsgIcon("erro", "Erro ao remover leitura.");
+    showMsgIcon("erro", e?.message || "Erro ao remover leitura.");
     Sound.play("err");
   }
 }
@@ -1191,6 +1273,11 @@ async function registrar() {
     }
 
     codigoFinal = cls.codigo;
+
+    if (modoRemoverLeitura) {
+      return await removerLeituraPorCodigoWeb(codigoFinal);
+    }
+
     const servico = cls.servico;
     k = keyFor(entregador, codigoFinal);
 
@@ -1713,7 +1800,6 @@ async function registrar() {
     if (!codigo || scanLocked) return;
 
     if (isRecentlyScanned(codigo)) return;
-    markScanned(codigo);
 
     scanLocked = true;
     overlay.classList.add("scan-lock");
@@ -1735,8 +1821,11 @@ async function registrar() {
       const result = await registrarComLog("camera");
 
       if (result?.ok) {
-        totalLidos++;
-        atualizarContador();
+        markScanned(codigo);
+        if (result?.tipo !== "removido") {
+          totalLidos++;
+          atualizarContador();
+        }
       }
 
     } finally {
@@ -1805,6 +1894,12 @@ for (const p of loadPending()) {
 btnReg?.addEventListener("click", (e) => {
   e.preventDefault();
   registrarComLog("teclado");
+});
+
+document.getElementById("btnRemoverPorLeitura")?.addEventListener("click", (e) => {
+  e.preventDefault();
+  setModoRemoverLeitura(!modoRemoverLeitura);
+  inpCod?.focus();
 });
 
 inpCod?.addEventListener("keydown", (e) => {

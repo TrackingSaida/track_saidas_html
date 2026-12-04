@@ -606,6 +606,56 @@
   };
 
   // ============================================================
+  // REMOVER LEITURA (regra unificada)
+  // ============================================================
+  window.TrackAPI.avaliarRemocaoLeitura = async function (idSaida) {
+    const res = await req("/leituras/" + encodeURIComponent(idSaida) + "/remocao");
+    let data = null; try { data = await res.json(); } catch {}
+    const detail = data?.detail;
+    const errorMsg =
+      (typeof detail === "string" && detail) ||
+      detail?.message ||
+      data?.message ||
+      data?.error ||
+      null;
+    return { ok: res.ok, status: res.status, data, error: errorMsg };
+  };
+
+  window.TrackAPI.removerLeitura = async function (idSaida, motivo) {
+    const res = await req("/leituras/" + encodeURIComponent(idSaida) + "/remover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(motivo ? { motivo } : {}),
+    });
+    let data = null; try { data = await res.json(); } catch {}
+    const detail = data?.detail;
+    const errorMsg =
+      (typeof detail === "string" && detail) ||
+      detail?.message ||
+      data?.message ||
+      data?.error ||
+      null;
+    return { ok: res.ok, status: res.status, data, error: errorMsg };
+  };
+
+  window.TrackAPI.removerLeituraPorCodigo = async function (payload) {
+    const res = await req("/leituras/remover-por-codigo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload || {}),
+    });
+    let data = null; try { data = await res.json(); } catch {}
+    const detail = data?.detail;
+    const errorMsg =
+      (typeof detail === "string" && detail) ||
+      detail?.message ||
+      data?.message ||
+      data?.error ||
+      null;
+    return { ok: res.ok, status: res.status, data, error: errorMsg };
+  };
+
+  // ============================================================
   // LISTA ENTREGADORES (legado)
   // ============================================================
   window.TrackAPI.getEntregadores = async function () {
