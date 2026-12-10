@@ -2509,11 +2509,25 @@ function setupPagerEvents() {
       if (detailSeq !== detailFetchSeq) return;
       if (detailLoading) detailLoading.classList.add("d-none");
       if (detailBody) detailBody.classList.add("d-none");
+      if (err && err.status === 404) {
+        // Lista pode estar com cache antigo após remoção de leitura de coleta.
+        if (Array.isArray(state.rows)) {
+          state.rows = state.rows.filter(function(r) {
+            return String(getRowId(r)) !== String(idSaida);
+          });
+          renderTable(state.rows);
+        }
+        bustListCache();
+        closeDetailPanel();
+        refresh(true);
+        notify("Registro não encontrado. A lista foi atualizada.", "error");
+        return;
+      }
       if (detailError) {
         detailError.classList.remove("d-none");
-        detailError.textContent = err.status === 404 ? "Registro não encontrado." : (err.status === 403 ? "Sem permissão." : "Erro ao carregar.");
+        detailError.textContent = err.status === 403 ? "Sem permissão." : "Erro ao carregar.";
       }
-      notify(err.status === 404 ? "Registro não encontrado." : "Erro ao carregar detalhe.", "error");
+      notify("Erro ao carregar detalhe.", "error");
     });
   }
 
@@ -3914,6 +3928,14 @@ function setupPagerEvents() {
       window.__registrosMotoboyIdDaUrl = null;
       if (typeof refresh === "function") refresh(false);
     }
+  }
+
+  var btnAtualizarRegistros = document.getElementById("btnAtualizarRegistros");
+  if (btnAtualizarRegistros) {
+    btnAtualizarRegistros.addEventListener("click", function () {
+      bustListCache();
+      refresh(true);
+    });
   }
 
   applyQueryFiltersFromUrl();
