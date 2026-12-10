@@ -194,6 +194,7 @@
       modo: qs("#modoOperacao")?.value || "",
       participantes: qs("#coletaParticipantesModo")?.value || "n",
       bloquear: !!qs("#bloquearSaidaSemColeta")?.checked,
+      exigirColeta: !!qs("#exigirColetaAntesEntrada")?.checked,
       entrada: !!qs("#entradaHabilitada")?.checked,
       conferencia: !!qs("#conferenciaHabilitada")?.checked,
       confirmacaoSaida: !!qs("#confirmacaoSaidaSessoesHabilitada")?.checked,
@@ -422,6 +423,8 @@
       // Só zera foto em interação do usuário (não durante hydrate/save).
       if (!avulsoOn && !hydrating) fotoEl.checked = false;
     }
+
+    if (!hydrating) renderDirty();
   }
 
   function fillForm(data) {
