@@ -366,6 +366,39 @@
     if (box) box.classList.toggle("opacity-50", !!busy);
   }
 
+  function agendarSalvar() {
+    if (hydrating) return;
+    renderDirty();
+    requestAnimationFrame(function () {
+      if (!hydrating) renderDirty();
+    });
+  }
+
+  // Função isolada de propósito: o uglify juntava este interruptor com os
+  // outros e desfazia o "ligado" antes de o Salvar enxergar a mudança.
+  function syncExigirColetaAntesEntrada() {
+    const caixaExigir = document.getElementById("exigirColetaAntesEntrada");
+    const blocoExigir = document.getElementById("exigirColetaAntesEntradaWrap");
+    const avisoExigir = document.getElementById("hintColetaEntrada");
+    const coletaLigada = !!(document.getElementById("coletaHabilitada") || {}).checked;
+    const entradaLigada = !!(document.getElementById("entradaHabilitada") || {}).checked;
+    const podeExigirColeta = coletaLigada && entradaLigada;
+    if (blocoExigir) blocoExigir.classList.toggle("d-none", !podeExigirColeta);
+    if (caixaExigir && podeExigirColeta) {
+      caixaExigir.disabled = false;
+    } else if (caixaExigir) {
+      caixaExigir.disabled = true;
+      if (!hydrating) caixaExigir.checked = false;
+    }
+    if (avisoExigir) {
+      const exigeCadeia = !!(podeExigirColeta && caixaExigir && caixaExigir.checked);
+      avisoExigir.classList.toggle("d-none", !podeExigirColeta);
+      avisoExigir.textContent = exigeCadeia
+        ? "A saída exige a coleta e depois a entrada. A entrada só aceita pacote já coletado."
+        : "Para realizar a saída, basta que o pacote tenha sido registrado em uma das operações: Coleta ou Entrada.";
+    }
+  }
+
   function syncUiDeps() {
     const coletaOn = !!qs("#coletaHabilitada")?.checked;
     const entradaOn = !!qs("#entradaHabilitada")?.checked;
@@ -379,23 +412,7 @@
     const bloquearWrap = qs("#bloquearSaidaSemColetaWrap");
     if (bloquearWrap) bloquearWrap.classList.toggle("d-none", !coletaOn);
 
-    const exigirEl = qs("#exigirColetaAntesEntrada");
-    const exigirWrap = qs("#exigirColetaAntesEntradaWrap");
-    const cadeiaDisponivel = coletaOn && entradaOn;
-    if (exigirWrap) exigirWrap.classList.toggle("d-none", !cadeiaDisponivel);
-    if (exigirEl) {
-      exigirEl.disabled = !cadeiaDisponivel;
-      if (!cadeiaDisponivel && !hydrating) exigirEl.checked = false;
-    }
-
-    const hint = qs("#hintColetaEntrada");
-    if (hint) {
-      const exigir = cadeiaDisponivel && !!exigirEl?.checked;
-      hint.classList.toggle("d-none", !cadeiaDisponivel);
-      hint.textContent = exigir
-        ? "A saída exige a coleta e depois a entrada. A entrada só aceita pacote já coletado."
-        : "Para realizar a saída, basta que o pacote tenha sido registrado em uma das operações: Coleta ou Entrada.";
-    }
+    syncExigirColetaAntesEntrada();
 
     // Variáveis dedicadas: evita que o uglify reaproveite o mesmo binding e
     // aplique disabled/opacity no elemento errado.
@@ -424,7 +441,7 @@
       if (!avulsoOn && !hydrating) fotoEl.checked = false;
     }
 
-    if (!hydrating) renderDirty();
+    agendarSalvar();
   }
 
   function fillForm(data) {
