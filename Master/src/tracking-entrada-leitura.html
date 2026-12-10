@@ -97,6 +97,30 @@
                 </div>
               </div>
 
+              <div class="card mb-3 d-none" id="fila-coletados-card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                  <h5 class="mb-0">Coletados aguardando entrada</h5>
+                  <span class="badge bg-warning text-dark" id="fila-coletados-total">0</span>
+                </div>
+                <div class="card-body">
+                  <p class="text-muted small mb-2">Pacotes bipados na coleta que ainda não chegaram nesta base.</p>
+                  <div id="fila-coletados-vazio" class="text-muted">Nenhum pacote coletado aguardando entrada.</div>
+                  <div class="table-responsive d-none" id="fila-coletados-wrap">
+                    <table class="table table-sm align-middle mb-0">
+                      <thead>
+                        <tr>
+                          <th>Código</th>
+                          <th>Serviço</th>
+                          <th>Coletado em</th>
+                        </tr>
+                      </thead>
+                      <tbody id="fila-coletados-body"></tbody>
+                    </table>
+                  </div>
+                  <button type="button" class="btn btn-link btn-sm px-0 d-none" id="fila-coletados-mais">Ver mais</button>
+                </div>
+              </div>
+
               <div class="card">
                 <div class="card-header">
                   <h5 class="mb-0">Última leitura</h5>
@@ -125,6 +149,7 @@
                 <div class="text-center">
                   <p class="text-muted text-uppercase modo-monitor-section-label mb-2">Total de entradas do dia</p>
                   <p id="monitor-total" class="modo-monitor-total-num text-primary mb-0">0</p>
+                  <p id="monitor-fila-coletados" class="text-muted mt-3 mb-0 d-none">Coletados sem entrada: 0</p>
                 </div>
                 <div class="row g-3 g-md-4 w-100 justify-content-center" style="max-width: min(1000px, 100%);">
                   <div class="col-4">

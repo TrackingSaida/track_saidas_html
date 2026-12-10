@@ -125,6 +125,54 @@
     if (ok) updateResumo(data);
   }
 
+  let filaLimite = 30;
+  function fmtColeta(iso) {
+    const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    if (!m) return "—";
+    return m[3] + "/" + m[2] + "/" + m[1] + " " + m[4] + ":" + m[5];
+  }
+  function aplicarControleEntrada(ativo) {
+    if (btnAvulso) btnAvulso.classList.toggle("d-none", !!ativo || !podeLancarAvulso());
+    $("fila-coletados-card")?.classList.toggle("d-none", !ativo);
+    $("monitor-fila-coletados")?.classList.toggle("d-none", !ativo);
+  }
+  function renderFila(data) {
+    const ativo = !!data?.controle_ativo;
+    aplicarControleEntrada(ativo);
+    const total = Number(data?.total || 0);
+    const itens = Array.isArray(data?.itens) ? data.itens : [];
+    setText("fila-coletados-total", String(total));
+    const monitor = $("monitor-fila-coletados");
+    if (monitor) monitor.textContent = "Coletados sem entrada: " + total;
+    const vazio = $("fila-coletados-vazio");
+    const wrap = $("fila-coletados-wrap");
+    const body = $("fila-coletados-body");
+    const mais = $("fila-coletados-mais");
+    if (!ativo) return;
+    if (vazio) vazio.classList.toggle("d-none", itens.length > 0);
+    if (wrap) wrap.classList.toggle("d-none", itens.length === 0);
+    if (body) {
+      body.replaceChildren();
+      itens.forEach((item) => {
+        const tr = document.createElement("tr");
+        const codigo = document.createElement("td");
+        codigo.className = "font-monospace";
+        codigo.textContent = item?.codigo || "—";
+        const servico = document.createElement("td");
+        servico.textContent = item?.servico || "—";
+        const quando = document.createElement("td");
+        quando.textContent = fmtColeta(item?.coletado_em);
+        tr.append(codigo, servico, quando);
+        body.appendChild(tr);
+      });
+    }
+    if (mais) mais.classList.toggle("d-none", itens.length >= total || filaLimite >= 100);
+  }
+  async function refreshFila() {
+    const { ok, data } = await req("/entradas/aguardando?limit=" + filaLimite + "&offset=0");
+    if (ok) renderFila(data);
+  }
+
   const SCAN_DEBOUNCE_MS = 1500;
   const recentCodes = new Map();
   let modoRemoverLeitura = false;
@@ -205,13 +253,15 @@
       });
 
       if (status === 401) {
-        showMsg("erro", "Sessão expirada. Faça login novamente.");
-        return { ok: false, tipo: "auth" };
+        const msg = "Sessão expirada. Faça login novamente.";
+        showMsg("erro", msg);
+        return { ok: false, tipo: "auth", mensagem: msg };
       }
       if (status === 403) {
         const msg = data?.detail?.message || data?.detail || "Acesso negado.";
-        showMsg("erro", typeof msg === "string" ? msg : "Acesso negado.");
-        return { ok: false, tipo: "forbidden" };
+        const texto = typeof msg === "string" ? msg : "Acesso negado.";
+        showMsg("erro", texto);
+        return { ok: false, tipo: "forbidden", mensagem: texto };
       }
       if (status === 409 && (data?.code === "JA_NA_BASE" || data?.detail?.code === "JA_NA_BASE")) {
         showMsg("alerta", data?.message || data?.detail?.message || "Pacote já teve entrada na base.");
@@ -219,13 +269,15 @@
       }
       if (!ok) {
         const msg = data?.message || data?.detail?.message || data?.detail || "Falha ao registrar entrada.";
-        showMsg("erro", typeof msg === "string" ? msg : "Falha ao registrar entrada.");
-        return { ok: false, tipo: "erro" };
+        const texto = typeof msg === "string" ? msg : "Falha ao registrar entrada.";
+        showMsg("erro", texto);
+        return { ok: false, tipo: "erro", mensagem: texto };
       }
 
       setUltima(data.codigo || codigo, data.servico || "");
       showMsg("info", `Entrada registrada ✓ ${data.codigo || codigo}`);
       if (inpCod) { inpCod.value = ""; inpCod.focus(); }
+      void refreshFila();
       await refreshResumo();
       return { ok: true, tipo: "ok" };
     } finally {
@@ -469,6 +521,7 @@
       if (hud) hud.textContent = "Processando…";
       if (inpCod) inpCod.value = codigo;
 
+      let esperaMs = 200;
       try {
         const result = await registrarCodigo(codigo, "camera");
         if (result?.ok) {
@@ -476,15 +529,18 @@
         } else if (result?.tipo === "duplicado") {
           if (hud) hud.textContent = "Já na base — próximo";
         } else if (result?.tipo !== "debounce") {
-          if (hud) hud.textContent = "Erro — tente outro";
+          if (hud) hud.textContent = result?.mensagem || "Erro — tente outro";
+          esperaMs = 2500;
         }
-      } finally {
-        overlay.classList.remove("scan-lock");
-        setTimeout(() => {
-          scanLocked = false;
-          if (hud) hud.textContent = "Aponte para o código";
-        }, 200);
+      } catch (_) {
+        if (hud) hud.textContent = "Erro — tente outro";
+        esperaMs = 2500;
       }
+      setTimeout(() => {
+        scanLocked = false;
+        overlay.classList.remove("scan-lock");
+        if (hud) hud.textContent = "Aponte para o código";
+      }, esperaMs);
     }
 
     async function start() {
@@ -545,8 +601,13 @@
   })();
 
   applyModo();
+  $("fila-coletados-mais")?.addEventListener("click", () => {
+    filaLimite = Math.min(filaLimite + 30, 100);
+    void refreshFila();
+  });
   const ok = await ensureEntradaHabilitada();
   if (!ok) return;
   await refreshResumo();
+  void refreshFila();
   inpCod?.focus();
 })();

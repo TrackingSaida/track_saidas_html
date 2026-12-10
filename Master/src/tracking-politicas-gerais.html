@@ -126,6 +126,14 @@
                     <small class="text-muted d-block mt-1">Permite registrar a entrada dos pacotes sem controle de coleta por Base/Seller. A entrada ou a coleta valida o pacote para saída.</small>
                   </div>
 
+                  <div class="mb-3 ms-3 ps-2 border-start d-none" id="exigirColetaAntesEntradaWrap">
+                    <div class="form-check form-switch">
+                      <input class="form-check-input" type="checkbox" id="exigirColetaAntesEntrada">
+                      <label class="form-check-label fw-medium" for="exigirColetaAntesEntrada">Exigir coleta antes da entrada</label>
+                    </div>
+                    <small class="text-muted d-block mt-1">A entrada só aceita pacote já coletado. A saída não aceita pular a entrada. Quem só registra entrada e saída deixa esta opção desligada.</small>
+                  </div>
+
                   <div id="hintColetaEntrada" class="alert alert-info py-2 d-none" role="status">
                     Para realizar a saída, basta que o pacote tenha sido registrado em uma das operações: Coleta ou Entrada.
                   </div>
