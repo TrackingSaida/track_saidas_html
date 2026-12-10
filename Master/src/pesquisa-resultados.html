@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    @@include("partials/title-meta.html", {"title": "Pesquisas de satisfação"})
+    @@include("partials/head-css.html")
+  </head>
+  <body>
+    <div id="layout-wrapper">
+      @@include("partials/menu.html")
+
+      <div class="main-content">
+        <div class="page-content">
+          <div class="container-fluid">
+            @@include("partials/page-title.html", {"pagetitle": "Indicadores", "title": "Pesquisas de satisfação", "withSubtitle": false, "ownerTerm": ""})
+
+            <div id="pesquisa-acesso-negado" class="alert alert-warning d-none">
+              <h5 class="alert-heading">Acesso restrito</h5>
+              <p class="mb-0">Os resultados das pesquisas estão disponíveis apenas para o time ROTEVO (perfil root).</p>
+            </div>
+
+            <div id="pesquisa-content" class="d-none">
+              <div class="row g-3 align-items-end mb-3">
+                <div class="col-md-3">
+                  <label class="form-label" for="pesquisa-filtro-perfil">Perfil</label>
+                  <select id="pesquisa-filtro-perfil" class="form-select">
+                    <option value="">Todos</option>
+                    <option value="admin">Administradores</option>
+                    <option value="motoboy">Entregadores</option>
+                  </select>
+                </div>
+                <div class="col-md-3" id="wrap-filtro-os">
+                  <label class="form-label" for="pesquisa-filtro-os">Sistema operacional</label>
+                  <select id="pesquisa-filtro-os" class="form-select">
+                    <option value="">Todos</option>
+                    <option value="android">Android</option>
+                    <option value="iphone">iPhone</option>
+                    <option value="nao_sei">Não sei</option>
+                  </select>
+                </div>
+                <div class="col-md-6 d-flex gap-2 flex-wrap justify-content-md-end">
+                  <button type="button" class="btn btn-soft-primary" id="pesquisa-btn-refresh">
+                    <i class="ri-refresh-line"></i> Atualizar
+                  </button>
+                  <button type="button" class="btn btn-outline-secondary" id="pesquisa-btn-csv-respostas">
+                    Exportar respostas
+                  </button>
+                  <button type="button" class="btn btn-outline-secondary" id="pesquisa-btn-csv-beta">
+                    Exportar beta
+                  </button>
+                </div>
+              </div>
+
+              <div class="row g-3 mb-3">
+                <div class="col-6 col-xl-3">
+                  <div class="card card-height-100">
+                    <div class="card-body">
+                      <p class="text-muted mb-1">NPS consolidado</p>
+                      <h3 class="mb-0" id="pesquisa-nps-consolidado">—</h3>
+                      <small class="text-muted" id="pesquisa-nps-consolidado-meta"></small>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                  <div class="card card-height-100">
+                    <div class="card-body">
+                      <p class="text-muted mb-1">Respostas válidas</p>
+                      <h3 class="mb-0" id="pesquisa-total-validas">0</h3>
+                      <small class="text-muted">Reenvios à parte: <span id="pesquisa-reenvios">0</span></small>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                  <div class="card card-height-100">
+                    <div class="card-body">
+                      <p class="text-muted mb-1">Interessados em beta</p>
+                      <h3 class="mb-0" id="pesquisa-beta-total">0</h3>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-6 col-xl-3">
+                  <div class="card card-height-100">
+                    <div class="card-body">
+                      <p class="text-muted mb-1">Campanha</p>
+                      <h5 class="mb-0" id="pesquisa-campanha-codigo">—</h5>
+                      <small class="text-muted" id="pesquisa-campanha-status"></small>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="row g-3 mb-3">
+                <div class="col-xl-6">
+                  <div class="card h-100">
+                    <div class="card-header"><h5 class="card-title mb-0">Administradores</h5></div>
+                    <div class="card-body" id="pesquisa-bloco-admin">
+                      <p class="text-muted mb-0">Sem dados.</p>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-xl-6">
+                  <div class="card h-100">
+                    <div class="card-header"><h5 class="card-title mb-0">Entregadores</h5></div>
+                    <div class="card-body" id="pesquisa-bloco-motoboy">
+                      <p class="text-muted mb-0">Sem dados.</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="row g-3 mb-3">
+                <div class="col-xl-6">
+                  <div class="card">
+                    <div class="card-header"><h5 class="card-title mb-0">Textos abertos</h5></div>
+                    <div class="card-body">
+                      <div id="pesquisa-textos" class="vstack gap-2" style="max-height: 420px; overflow: auto;"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="col-xl-6">
+                  <div class="card">
+                    <div class="card-header"><h5 class="card-title mb-0">Contatos beta</h5></div>
+                    <div class="card-body">
+                      <div id="pesquisa-beta-lista" class="table-responsive" style="max-height: 420px; overflow: auto;"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        @@include("partials/footer.html")
+      </div>
+    </div>
+    @@include("partials/vendor-scripts.html")
+    <script src="assets/js/app.js"></script>
+    <script src="assets/js/pages/pesquisa-resultados.init.js"></script>
+  </body>
+</html>
