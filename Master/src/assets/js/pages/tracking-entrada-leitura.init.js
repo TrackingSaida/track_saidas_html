@@ -253,13 +253,15 @@
       });
 
       if (status === 401) {
-        showMsg("erro", "Sessão expirada. Faça login novamente.");
-        return { ok: false, tipo: "auth" };
+        const msg = "Sessão expirada. Faça login novamente.";
+        showMsg("erro", msg);
+        return { ok: false, tipo: "auth", mensagem: msg };
       }
       if (status === 403) {
         const msg = data?.detail?.message || data?.detail || "Acesso negado.";
-        showMsg("erro", typeof msg === "string" ? msg : "Acesso negado.");
-        return { ok: false, tipo: "forbidden" };
+        const texto = typeof msg === "string" ? msg : "Acesso negado.";
+        showMsg("erro", texto);
+        return { ok: false, tipo: "forbidden", mensagem: texto };
       }
       if (status === 409 && (data?.code === "JA_NA_BASE" || data?.detail?.code === "JA_NA_BASE")) {
         showMsg("alerta", data?.message || data?.detail?.message || "Pacote já teve entrada na base.");
@@ -267,8 +269,9 @@
       }
       if (!ok) {
         const msg = data?.message || data?.detail?.message || data?.detail || "Falha ao registrar entrada.";
-        showMsg("erro", typeof msg === "string" ? msg : "Falha ao registrar entrada.");
-        return { ok: false, tipo: "erro" };
+        const texto = typeof msg === "string" ? msg : "Falha ao registrar entrada.";
+        showMsg("erro", texto);
+        return { ok: false, tipo: "erro", mensagem: texto };
       }
 
       setUltima(data.codigo || codigo, data.servico || "");
@@ -518,6 +521,7 @@
       if (hud) hud.textContent = "Processando…";
       if (inpCod) inpCod.value = codigo;
 
+      let esperaMs = 200;
       try {
         const result = await registrarCodigo(codigo, "camera");
         if (result?.ok) {
@@ -525,15 +529,18 @@
         } else if (result?.tipo === "duplicado") {
           if (hud) hud.textContent = "Já na base — próximo";
         } else if (result?.tipo !== "debounce") {
-          if (hud) hud.textContent = "Erro — tente outro";
+          if (hud) hud.textContent = result?.mensagem || "Erro — tente outro";
+          esperaMs = 2500;
         }
-      } finally {
-        overlay.classList.remove("scan-lock");
-        setTimeout(() => {
-          scanLocked = false;
-          if (hud) hud.textContent = "Aponte para o código";
-        }, 200);
+      } catch (_) {
+        if (hud) hud.textContent = "Erro — tente outro";
+        esperaMs = 2500;
       }
+      setTimeout(() => {
+        scanLocked = false;
+        overlay.classList.remove("scan-lock");
+        if (hud) hud.textContent = "Aponte para o código";
+      }, esperaMs);
     }
 
     async function start() {
