@@ -125,6 +125,54 @@
     if (ok) updateResumo(data);
   }
 
+  let filaLimite = 30;
+  function fmtColeta(iso) {
+    const m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+    if (!m) return "—";
+    return m[3] + "/" + m[2] + "/" + m[1] + " " + m[4] + ":" + m[5];
+  }
+  function aplicarControleEntrada(ativo) {
+    if (btnAvulso) btnAvulso.classList.toggle("d-none", !!ativo || !podeLancarAvulso());
+    $("fila-coletados-card")?.classList.toggle("d-none", !ativo);
+    $("monitor-fila-coletados")?.classList.toggle("d-none", !ativo);
+  }
+  function renderFila(data) {
+    const ativo = !!data?.controle_ativo;
+    aplicarControleEntrada(ativo);
+    const total = Number(data?.total || 0);
+    const itens = Array.isArray(data?.itens) ? data.itens : [];
+    setText("fila-coletados-total", String(total));
+    const monitor = $("monitor-fila-coletados");
+    if (monitor) monitor.textContent = "Coletados sem entrada: " + total;
+    const vazio = $("fila-coletados-vazio");
+    const wrap = $("fila-coletados-wrap");
+    const body = $("fila-coletados-body");
+    const mais = $("fila-coletados-mais");
+    if (!ativo) return;
+    if (vazio) vazio.classList.toggle("d-none", itens.length > 0);
+    if (wrap) wrap.classList.toggle("d-none", itens.length === 0);
+    if (body) {
+      body.replaceChildren();
+      itens.forEach((item) => {
+        const tr = document.createElement("tr");
+        const codigo = document.createElement("td");
+        codigo.className = "font-monospace";
+        codigo.textContent = item?.codigo || "—";
+        const servico = document.createElement("td");
+        servico.textContent = item?.servico || "—";
+        const quando = document.createElement("td");
+        quando.textContent = fmtColeta(item?.coletado_em);
+        tr.append(codigo, servico, quando);
+        body.appendChild(tr);
+      });
+    }
+    if (mais) mais.classList.toggle("d-none", itens.length >= total || filaLimite >= 100);
+  }
+  async function refreshFila() {
+    const { ok, data } = await req("/entradas/aguardando?limit=" + filaLimite + "&offset=0");
+    if (ok) renderFila(data);
+  }
+
   const SCAN_DEBOUNCE_MS = 1500;
   const recentCodes = new Map();
   let modoRemoverLeitura = false;
@@ -226,6 +274,7 @@
       setUltima(data.codigo || codigo, data.servico || "");
       showMsg("info", `Entrada registrada ✓ ${data.codigo || codigo}`);
       if (inpCod) { inpCod.value = ""; inpCod.focus(); }
+      void refreshFila();
       await refreshResumo();
       return { ok: true, tipo: "ok" };
     } finally {
@@ -545,8 +594,13 @@
   })();
 
   applyModo();
+  $("fila-coletados-mais")?.addEventListener("click", () => {
+    filaLimite = Math.min(filaLimite + 30, 100);
+    void refreshFila();
+  });
   const ok = await ensureEntradaHabilitada();
   if (!ok) return;
   await refreshResumo();
+  void refreshFila();
   inpCod?.focus();
 })();
