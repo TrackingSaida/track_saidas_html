@@ -133,6 +133,7 @@
   }
   function aplicarControleEntrada(ativo) {
     if (btnAvulso) btnAvulso.classList.toggle("d-none", !!ativo || !podeLancarAvulso());
+    $("btnSelecionarAvulso")?.classList.toggle("d-none", !ativo);
     $("fila-coletados-card")?.classList.toggle("d-none", !ativo);
     $("monitor-fila-coletados")?.classList.toggle("d-none", !ativo);
   }
@@ -285,7 +286,112 @@
     }
   }
 
+  async function abrirSelecionarAvulso() {
+    let itemsCache = [];
+
+    function itemMeta(it) {
+      const status = it.status_label || it.status || "";
+      const motoboy = it.motoboy_nome ? `Motoboy: ${it.motoboy_nome}` : "Sem motoboy";
+      return [status, motoboy, it.codigo].filter(Boolean).join(" · ");
+    }
+
+    async function renderLista({ q, todosDoDia } = {}) {
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      if (todosDoDia) params.set("todos_do_dia", "true");
+      params.set("limit", "50");
+      params.set("offset", "0");
+      const { ok, data } = await req("/avulsos/pendentes?" + params.toString(), { method: "GET" });
+      if (!ok) {
+        Swal.showValidationMessage(
+          (typeof data?.detail === "string" && data.detail) || data?.message || "Falha ao buscar avulsos."
+        );
+        return;
+      }
+      itemsCache = Array.isArray(data?.items) ? data.items : [];
+      const box = document.getElementById("avulso-pendentes-lista");
+      if (!box) return;
+      if (data?.ambiguo) {
+        box.innerHTML = `<div class="alert alert-warning py-2 small mb-0">${data.mensagem || "Há vários avulsos. Refine a busca."}</div>`;
+        return;
+      }
+      if (!itemsCache.length) {
+        box.innerHTML = `<div class="text-muted small py-2">${data?.mensagem || "Digite para buscar os avulsos de hoje."}</div>`;
+        return;
+      }
+      const firstColetado = itemsCache.findIndex((x) => String(x?.status || "").toLowerCase() === "coletado");
+      const checkedIdx = firstColetado >= 0 ? firstColetado : 0;
+      box.innerHTML = itemsCache.map((it, idx) => {
+        const displayCode = it.codigo_exibicao || it.label || it.codigo || "—";
+        const interno = it.codigo && displayCode !== it.codigo
+          ? `<div class="small text-muted">Interno: ${it.codigo}</div>`
+          : "";
+        return `
+        <label class="d-flex align-items-start gap-2 border rounded p-2 mb-2 text-start" style="cursor:pointer">
+          <input type="radio" name="avulso-pendente" value="${idx}" class="mt-1" ${idx === checkedIdx ? "checked" : ""} />
+          <span>
+            <strong>${displayCode}</strong>
+            <div class="small text-muted">${itemMeta(it)}</div>
+            ${interno}
+          </span>
+        </label>
+      `;
+      }).join("");
+    }
+
+    const modal = await Swal.fire({
+      title: "Selecionar avulso",
+      html: `
+        <div class="text-start">
+          <p class="small text-muted mb-2">Busca por contém nos avulsos de hoje. Se alguém compartilhou a etiqueta, leia o código no fluxo normal.</p>
+          <label class="form-label mb-1" for="avulso-busca-q">Buscar</label>
+          <div class="input-group mb-2">
+            <input id="avulso-busca-q" class="form-control" placeholder="Nome, CEP, código..." />
+            <button type="button" class="btn btn-primary" id="avulso-busca-btn">Buscar</button>
+          </div>
+          <button type="button" class="btn btn-link btn-sm px-0 mb-2" id="avulso-todos-dia">Ver todos de hoje</button>
+          <div id="avulso-pendentes-lista" style="max-height:280px;overflow:auto">
+            <div class="text-muted small py-2">Digite para buscar os avulsos de hoje.</div>
+          </div>
+        </div>
+      `,
+      showCancelButton: true,
+      confirmButtonText: "Registrar entrada",
+      cancelButtonText: "Cancelar",
+      focusConfirm: false,
+      didOpen: () => {
+        const btn = document.getElementById("avulso-busca-btn");
+        const inp = document.getElementById("avulso-busca-q");
+        const todos = document.getElementById("avulso-todos-dia");
+        const run = () => renderLista({ q: inp?.value?.trim() || "" });
+        btn?.addEventListener("click", (ev) => { ev.preventDefault(); run(); });
+        todos?.addEventListener("click", (ev) => { ev.preventDefault(); renderLista({ todosDoDia: true }); });
+        inp?.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); run(); } });
+      },
+      preConfirm: () => {
+        const checked = document.querySelector('input[name="avulso-pendente"]:checked');
+        if (!checked) {
+          Swal.showValidationMessage("Selecione um avulso.");
+          return null;
+        }
+        const idx = parseInt(checked.value, 10);
+        const item = itemsCache[idx];
+        if (!item?.codigo) {
+          Swal.showValidationMessage("Avulso inválido.");
+          return null;
+        }
+        return item;
+      },
+    });
+    if (!modal.isConfirmed || !modal.value) return;
+    await registrarCodigo(modal.value.codigo, "manual");
+  }
+
   btnReg?.addEventListener("click", () => registrarCodigo(inpCod?.value, "manual"));
+  $("btnSelecionarAvulso")?.addEventListener("click", (e) => {
+    e.preventDefault();
+    void abrirSelecionarAvulso();
+  });
   $("btnRemoverPorLeitura")?.addEventListener("click", (e) => {
     e.preventDefault();
     setModoRemoverLeitura(!modoRemoverLeitura);
