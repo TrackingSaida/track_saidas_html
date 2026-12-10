@@ -194,6 +194,7 @@
       modo: qs("#modoOperacao")?.value || "",
       participantes: qs("#coletaParticipantesModo")?.value || "n",
       bloquear: !!qs("#bloquearSaidaSemColeta")?.checked,
+      exigirColeta: !!qs("#exigirColetaAntesEntrada")?.checked,
       entrada: !!qs("#entradaHabilitada")?.checked,
       conferencia: !!qs("#conferenciaHabilitada")?.checked,
       confirmacaoSaida: !!qs("#confirmacaoSaidaSessoesHabilitada")?.checked,
@@ -365,6 +366,39 @@
     if (box) box.classList.toggle("opacity-50", !!busy);
   }
 
+  function agendarSalvar() {
+    if (hydrating) return;
+    renderDirty();
+    requestAnimationFrame(function () {
+      if (!hydrating) renderDirty();
+    });
+  }
+
+  // Função isolada de propósito: o uglify juntava este interruptor com os
+  // outros e desfazia o "ligado" antes de o Salvar enxergar a mudança.
+  function syncExigirColetaAntesEntrada() {
+    const caixaExigir = document.getElementById("exigirColetaAntesEntrada");
+    const blocoExigir = document.getElementById("exigirColetaAntesEntradaWrap");
+    const avisoExigir = document.getElementById("hintColetaEntrada");
+    const coletaLigada = !!(document.getElementById("coletaHabilitada") || {}).checked;
+    const entradaLigada = !!(document.getElementById("entradaHabilitada") || {}).checked;
+    const podeExigirColeta = coletaLigada && entradaLigada;
+    if (blocoExigir) blocoExigir.classList.toggle("d-none", !podeExigirColeta);
+    if (caixaExigir && podeExigirColeta) {
+      caixaExigir.disabled = false;
+    } else if (caixaExigir) {
+      caixaExigir.disabled = true;
+      if (!hydrating) caixaExigir.checked = false;
+    }
+    if (avisoExigir) {
+      const exigeCadeia = !!(podeExigirColeta && caixaExigir && caixaExigir.checked);
+      avisoExigir.classList.toggle("d-none", !podeExigirColeta);
+      avisoExigir.textContent = exigeCadeia
+        ? "A saída exige a coleta e depois a entrada. A entrada só aceita pacote já coletado."
+        : "Para realizar a saída, basta que o pacote tenha sido registrado em uma das operações: Coleta ou Entrada.";
+    }
+  }
+
   function syncUiDeps() {
     const coletaOn = !!qs("#coletaHabilitada")?.checked;
     const entradaOn = !!qs("#entradaHabilitada")?.checked;
@@ -378,8 +412,7 @@
     const bloquearWrap = qs("#bloquearSaidaSemColetaWrap");
     if (bloquearWrap) bloquearWrap.classList.toggle("d-none", !coletaOn);
 
-    const hint = qs("#hintColetaEntrada");
-    if (hint) hint.classList.toggle("d-none", !(coletaOn && entradaOn));
+    syncExigirColetaAntesEntrada();
 
     // Variáveis dedicadas: evita que o uglify reaproveite o mesmo binding e
     // aplique disabled/opacity no elemento errado.
@@ -407,6 +440,8 @@
       // Só zera foto em interação do usuário (não durante hydrate/save).
       if (!avulsoOn && !hydrating) fotoEl.checked = false;
     }
+
+    agendarSalvar();
   }
 
   function fillForm(data) {
@@ -419,6 +454,9 @@
       qs("#coletaParticipantesModo").value = modoPart === "um" ? "um" : "n";
     }
     qs("#bloquearSaidaSemColeta").checked = !!op.bloquear_saida_sem_coleta;
+    if (qs("#exigirColetaAntesEntrada")) {
+      qs("#exigirColetaAntesEntrada").checked = !!op.exigir_coleta_antes_da_entrada;
+    }
     qs("#entradaHabilitada").checked = !!op.entrada_habilitada;
     qs("#conferenciaHabilitada").checked = !!op.conferencia_saida_habilitada;
     qs("#confirmacaoSaidaSessoesHabilitada").checked = !!op.confirmacao_saida_sessoes_habilitada;
@@ -567,6 +605,10 @@
         modo_operacao: qs("#modoOperacao").value,
         coleta_participantes_modo: modoPartRaw === "um" ? "um" : "n",
         bloquear_saida_sem_coleta: !!qs("#bloquearSaidaSemColeta").checked,
+        exigir_coleta_antes_da_entrada:
+          !!qs("#coletaHabilitada")?.checked &&
+          !!qs("#entradaHabilitada")?.checked &&
+          !!qs("#exigirColetaAntesEntrada")?.checked,
         entrada_habilitada: !!qs("#entradaHabilitada").checked,
         conferencia_saida_habilitada: !!qs("#conferenciaHabilitada").checked,
         confirmacao_saida_sessoes_habilitada: !!qs("#confirmacaoSaidaSessoesHabilitada").checked,
@@ -800,7 +842,7 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     if (window.PixChave) PixChave.ligar(qs("#pixReceberTipo"), qs("#pixReceber"), "#pixReceberErro");
-    ["#coletaHabilitada", "#entradaHabilitada", "#defCriarAvulsoColeta", "#defCriarAvulsoSaida"].forEach((sel) => {
+    ["#coletaHabilitada", "#entradaHabilitada", "#exigirColetaAntesEntrada", "#defCriarAvulsoColeta", "#defCriarAvulsoSaida"].forEach((sel) => {
       qs(sel)?.addEventListener("change", syncUiDeps);
     });
     qs("#formPoliticas")?.addEventListener("input", onFormChanged);

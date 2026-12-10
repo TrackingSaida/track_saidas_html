@@ -647,6 +647,10 @@ function augmentEntregadoresFromRows(rows){
     lido: "Pedido adicionado",
     leitura: "Pedido adicionado",
     leitura_saida: "Leu pacote para saída",
+    leitura_removida: "Removeu leitura",
+    leitura_removida_saida: "Removeu leitura de saída",
+    leitura_removida_entrada: "Removeu leitura de entrada",
+    leitura_removida_coleta: "Removeu leitura de coleta",
     sessao_leitura_finalizada: "Finalizou leitura de saída",
     saida_confirmada: "Confirmou início da entrega",
     saida_removida_antes_confirmacao: "Removeu antes de começar entrega",
@@ -695,6 +699,8 @@ function augmentEntregadoresFromRows(rows){
     var raw = String(evento || "").trim().toLowerCase().replace(/\s+/g, "_");
     if (!raw) return "unknown";
     if (Object.prototype.hasOwnProperty.call(EVENTO_HISTORICO_LABELS, raw)) return raw;
+    // Remoção de leitura contém "leitura" — não pode cair no alias de "lido"/Pedido adicionado.
+    if (raw.indexOf("leitura_remov") !== -1) return "leitura_removida";
     if (raw.indexOf("encerrado") !== -1) return "encerrado_sistema";
     if (raw.indexOf("entregue") !== -1) return "entregue";
     if (raw.indexOf("ausente") !== -1) return "ausente";
@@ -722,9 +728,11 @@ function augmentEntregadoresFromRows(rows){
 
   function labelEventoHistorico(evento, acaoLabel) {
     var key = normalizeEventoKey(evento);
+    var fallback = String(acaoLabel || "").trim();
+    // Remoção: API envia rótulo por fluxo (saída/entrada/coleta).
+    if (key === "leitura_removida" && fallback) return fallback;
     var mapped = EVENTO_HISTORICO_LABELS[key];
     if (mapped) return mapped;
-    var fallback = String(acaoLabel || "").trim();
     if (fallback) return fallback;
     return "Movimentação registrada";
   }
@@ -753,6 +761,10 @@ function augmentEntregadoresFromRows(rows){
     "Finalizou leitura de saída": { category: "neutral", className: "action-neutral" },
     "Confirmou início da entrega": { category: "confirmation", className: "action-confirmation" },
     "Pacote incluído em novo lote de saída": { category: "movement", className: "action-movement" },
+    "Removeu leitura": { category: "exception", className: "action-exception" },
+    "Removeu leitura de saída": { category: "exception", className: "action-exception" },
+    "Removeu leitura de entrada": { category: "exception", className: "action-exception" },
+    "Removeu leitura de coleta": { category: "exception", className: "action-exception" },
     "Removeu antes de começar entrega": { category: "exception", className: "action-exception" },
     "Preparação de rota iniciada": { category: "movement", className: "action-movement" },
     "Rota preparada": { category: "movement", className: "action-movement" },
