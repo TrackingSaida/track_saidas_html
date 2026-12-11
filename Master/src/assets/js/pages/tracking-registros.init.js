@@ -666,6 +666,7 @@ function augmentEntregadoresFromRows(rows){
     ausente: "Ocorrência",
     ausente_lote: "Ocorrência",
     cancelado: "Pedido cancelado",
+    devolucao: "Devolvido à base coletada",
     nova_tentativa: "Nova tentativa liberada",
     liberacao_ausencias: "Nova tentativa liberada pela operação",
     coleta: "Pacote coletado",
@@ -730,7 +731,8 @@ function augmentEntregadoresFromRows(rows){
     var key = normalizeEventoKey(evento);
     var fallback = String(acaoLabel || "").trim();
     // Remoção: API envia rótulo por fluxo (saída/entrada/coleta).
-    if (key === "leitura_removida" && fallback) return fallback;
+    // Devolução: API envia "Devolvido à {base coletada}".
+    if ((key === "leitura_removida" || key === "devolucao") && fallback) return fallback;
     var mapped = EVENTO_HISTORICO_LABELS[key];
     if (mapped) return mapped;
     if (fallback) return fallback;
@@ -745,6 +747,10 @@ function augmentEntregadoresFromRows(rows){
   function isEventoAusencia(evento) {
     var key = normalizeEventoKey(evento);
     return key === "ausente" || key === "ausente_lote";
+  }
+
+  function isEventoDevolucao(evento) {
+    return normalizeEventoKey(evento) === "devolucao";
   }
 
   function findLastHistoricoIndexByKeys(historico, matcher) {
@@ -1670,9 +1676,13 @@ function setupPagerEvents() {
   function mapPhotosToEventIndexes(historico, groups, kind) {
     var eventIndexes = [];
     historico.forEach(function(item, i) {
-      if (kind === "ausente" ? isEventoAusencia(item.evento) : isEventoEntrega(item.evento)) {
-        eventIndexes.push(i);
-      }
+      var match =
+        kind === "ausente"
+          ? isEventoAusencia(item.evento)
+          : kind === "devolucao"
+            ? isEventoDevolucao(item.evento)
+            : isEventoEntrega(item.evento);
+      if (match) eventIndexes.push(i);
     });
     var map = {};
     if (!eventIndexes.length) return map;
@@ -1698,6 +1708,7 @@ function setupPagerEvents() {
   function buildEventPhotoMaps(historico, groups) {
     var ausenciaMap = mapPhotosToEventIndexes(historico, groups, "ausente");
     var entregaMap = mapPhotosToEventIndexes(historico, groups, "entregue");
+    var devolucaoMap = mapPhotosToEventIndexes(historico, groups, "devolucao");
     var avulsoMap = {};
     var avulsoIndexes = [];
     historico.forEach(function(item, i) {
@@ -1748,14 +1759,24 @@ function setupPagerEvents() {
         }
       });
     }
-    return { ausenciaMap: ausenciaMap, entregaMap: entregaMap, avulsoMap: avulsoMap };
+    return {
+      ausenciaMap: ausenciaMap,
+      entregaMap: entregaMap,
+      avulsoMap: avulsoMap,
+      devolucaoMap: devolucaoMap,
+    };
   }
 
   /** Índice global da 1ª foto do último evento com comprovante (para export/share). */
   function indexExportUltimoEvento(historico, groups) {
     var maps = buildEventPhotoMaps(historico, groups);
     for (var i = historico.length - 1; i >= 0; i--) {
-      var fotos = maps.entregaMap[i] || maps.ausenciaMap[i] || maps.avulsoMap[i] || [];
+      var fotos =
+        maps.entregaMap[i] ||
+        maps.ausenciaMap[i] ||
+        maps.avulsoMap[i] ||
+        maps.devolucaoMap[i] ||
+        [];
       if (fotos.length) return fotos[0].globalIndex;
     }
     return 0;
@@ -1797,6 +1818,7 @@ function setupPagerEvents() {
       var eventPhotos = [];
       if (isEventoAusencia(item.evento)) eventPhotos = maps.ausenciaMap[index] || [];
       else if (isEventoEntrega(item.evento)) eventPhotos = maps.entregaMap[index] || [];
+      else if (isEventoDevolucao(item.evento)) eventPhotos = maps.devolucaoMap[index] || [];
       else if (isEventoOrigemAvulso(item.evento)) eventPhotos = maps.avulsoMap[index] || [];
 
       var extrasHtml = "";
@@ -1811,11 +1833,24 @@ function setupPagerEvents() {
         if (motivoEvento) extrasHtml += "<div>Motivo: " + escapeHtml(motivoEvento) + "</div>";
         if (obsEvento) extrasHtml += "<div>Observação: " + escapeHtml(obsEvento) + "</div>";
         extrasHtml += "</div>";
+      } else if (isEventoDevolucao(item.evento)) {
+        var recebidoPor = String(item.recebido_por || "").trim();
+        var obsDevolucao = String(item.observacao_ocorrencia || "").trim();
+        if (recebidoPor || obsDevolucao) {
+          extrasHtml += "<div class=\"timeline-extras\">";
+          if (recebidoPor) extrasHtml += "<div>Recebido por: " + escapeHtml(recebidoPor) + "</div>";
+          if (obsDevolucao) extrasHtml += "<div>Observação: " + escapeHtml(obsDevolucao) + "</div>";
+          extrasHtml += "</div>";
+        }
       }
 
       var thumbHtml = "";
       if (eventPhotos.length) {
-        var fotoLabel = isEventoAusencia(item.evento) ? "Foto da ocorrência" : "Foto da entrega";
+        var fotoLabel = isEventoAusencia(item.evento)
+          ? "Foto da ocorrência"
+          : isEventoDevolucao(item.evento)
+            ? "Foto da devolução"
+            : "Foto da entrega";
         thumbHtml = "<div class=\"timeline-thumbs d-flex flex-wrap gap-2 mt-1\">" +
           eventPhotos.map(function(photo, photoIndex) {
             return "<button type=\"button\" class=\"timeline-thumb-btn border-0 p-0 bg-transparent\" data-photo-index=\"" +
