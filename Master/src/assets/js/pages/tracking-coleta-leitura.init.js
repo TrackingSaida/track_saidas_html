@@ -209,8 +209,12 @@ async function removerLeituraColetaPorCodigo(codigo) {
   const local = COLETAS.find((c) => c.codigo === codigo);
   // Pendente local (ainda não gravado): remove só da lista, sem API.
   if (local && (!local.id_saida || local.status !== "enviado")) {
+    if (!itemForaDaContagem(local)) {
+      ajustarTotaisDiaPorServico(local.servico, -1);
+    }
     COLETAS = COLETAS.filter((c) => c.codigo !== codigo);
     renderTabela();
+    atualizarResumo();
     toast("Removido · " + codigo, true);
     Sound.play("ok");
     const inpLocal = qs("#codigo");
@@ -834,8 +838,13 @@ function avisarColetaRecusada(item, detail, entregadorId) {
       is_grande: Boolean(item.is_grande),
     };
     COLETAS.push(novoItem);
+    if (!TOTAIS_BASE_DIA) {
+      TOTAIS_BASE_DIA = { total: 0, shopee: 0, mercado_livre: 0, avulso: 0 };
+    }
+    ajustarTotaisDiaPorServico(novoItem.servico, 1);
     salvarColetasLocais();
     renderTabela();
+    atualizarResumo();
     enviarColetaUnica(novoItem, entregadorId);
   });
 }
@@ -1001,9 +1010,9 @@ function aplicarTotaisNaTela(totais) {
 function setResumoTitulo(texto, detalhe) {
   const titulo = document.querySelector("#modo-padrao .card-header h5");
   const meta = document.querySelector("#modo-padrao .card-header small");
-  if (titulo) titulo.textContent = texto || "Resumo das Leituras Atuais";
+  if (titulo) titulo.textContent = texto || "Resumo do dia";
   if (meta) {
-    meta.innerHTML = detalhe || 'Exibindo até <strong>150</strong> itens';
+    meta.innerHTML = detalhe || "Total coletado nesta base + o que acabou de ser lido";
   }
 }
 
@@ -1035,44 +1044,99 @@ async function carregarResumoBaseDia(baseId) {
   };
 }
 
+function bucketServicoColeta(servico) {
+  const s = String(servico || "").trim().toLowerCase();
+  if (s === "shopee") return "shopee";
+  if (s === "mercado livre" || s === "mercado_livre" || s === "ml" || s === "mercadolivre") {
+    return "mercado_livre";
+  }
+  return "avulso";
+}
+
+function ajustarTotaisDiaPorServico(servico, delta) {
+  if (!TOTAIS_BASE_DIA || !delta) return;
+  const bucket = bucketServicoColeta(servico);
+  const atual = Number(TOTAIS_BASE_DIA[bucket]) || 0;
+  TOTAIS_BASE_DIA[bucket] = Math.max(0, atual + delta);
+  TOTAIS_BASE_DIA.total = Math.max(
+    0,
+    (Number(TOTAIS_BASE_DIA.shopee) || 0) +
+      (Number(TOTAIS_BASE_DIA.mercado_livre) || 0) +
+      (Number(TOTAIS_BASE_DIA.avulso) || 0)
+  );
+}
+
+/** Itens ainda não sincronizados entram no resumo do dia (sem duplicar os já enviados). */
+function somarPendentesLocaisNoResumoDia() {
+  if (!TOTAIS_BASE_DIA) return;
+  for (const c of COLETAS) {
+    if (itemForaDaContagem(c)) continue;
+    const st = String(c.status || "").toLowerCase();
+    if (st === "enviado") continue;
+    // Já gravado no servidor com status local atrasado → não somar de novo.
+    if (c.id_saida) continue;
+    ajustarTotaisDiaPorServico(c.servico, 1);
+  }
+}
+
 async function atualizarResumoBaseSelecionada(nomeBase) {
   const item = itemSeletorPorNome(nomeBase);
   const status = item ? item.statusSeletor : "pendente";
 
-  if (status === "coletado" || status === "sem_volume") {
-    const titulo = status === "sem_volume" ? "Resumo do dia · Sem volume" : "Resumo do dia";
-    const subtitulo =
-      status === "sem_volume"
-        ? "Base marcada sem coleta neste dia"
-        : "Quantidades já registradas nesta coleta";
-    setResumoTitulo(titulo, subtitulo);
-    if (item && item.totais) {
-      TOTAIS_BASE_DIA = item.totais;
+  if (status === "sem_volume") {
+    setResumoTitulo("Resumo do dia · Sem volume", "Base marcada sem coleta neste dia");
+  } else if (status === "coletado") {
+    setResumoTitulo("Resumo do dia", "Total coletado nesta base (todas as leituras)");
+  } else {
+    setResumoTitulo("Resumo do dia", "Total coletado nesta base + o que acabou de ser lido");
+  }
+
+  if (item && item.totais) {
+    TOTAIS_BASE_DIA = {
+      total: Number(item.totais.total) || 0,
+      shopee: Number(item.totais.shopee) || 0,
+      mercado_livre: Number(item.totais.mercado_livre) || 0,
+      avulso: Number(item.totais.avulso) || 0,
+    };
+    somarPendentesLocaisNoResumoDia();
+    aplicarTotaisNaTela(TOTAIS_BASE_DIA);
+  }
+
+  if (item && item.id_base) {
+    try {
+      const resumo = await carregarResumoBaseDia(item.id_base);
+      TOTAIS_BASE_DIA = {
+        total: resumo.total,
+        shopee: resumo.shopee,
+        mercado_livre: resumo.mercado_livre,
+        avulso: resumo.avulso,
+      };
+      somarPendentesLocaisNoResumoDia();
       aplicarTotaisNaTela(TOTAIS_BASE_DIA);
-    }
-    if (item && item.id_base) {
-      try {
-        const resumo = await carregarResumoBaseDia(item.id_base);
-        TOTAIS_BASE_DIA = {
-          total: resumo.total,
-          shopee: resumo.shopee,
-          mercado_livre: resumo.mercado_livre,
-          avulso: resumo.avulso,
-        };
+    } catch (err) {
+      console.warn("Não foi possível atualizar o resumo da base.", err);
+      // Offline / falha de rede: não trocar o dia pela sessão local se já há baseline.
+      if (!TOTAIS_BASE_DIA) {
+        if (item && item.totais) {
+          TOTAIS_BASE_DIA = {
+            total: Number(item.totais.total) || 0,
+            shopee: Number(item.totais.shopee) || 0,
+            mercado_livre: Number(item.totais.mercado_livre) || 0,
+            avulso: Number(item.totais.avulso) || 0,
+          };
+          somarPendentesLocaisNoResumoDia();
+        } else {
+          TOTAIS_BASE_DIA = contarTotaisLocais();
+        }
         aplicarTotaisNaTela(TOTAIS_BASE_DIA);
-      } catch (err) {
-        console.warn("Não foi possível atualizar o resumo da base coletada.", err);
-        if (!TOTAIS_BASE_DIA) atualizarResumo();
       }
-    } else if (!TOTAIS_BASE_DIA) {
-      atualizarResumo();
     }
     return;
   }
 
-  TOTAIS_BASE_DIA = null;
-  setResumoTitulo("Resumo das Leituras Atuais", 'Exibindo até <strong>150</strong> itens');
-  atualizarResumo();
+  // Sem id_base (offline sem snapshot do seletor): sessão local é o melhor proxy do dia.
+  TOTAIS_BASE_DIA = contarTotaisLocais();
+  aplicarTotaisNaTela(TOTAIS_BASE_DIA);
 }
 
 function atualizarResumo() {
@@ -1085,11 +1149,12 @@ function atualizarResumo() {
 
 /* =============== Vista Modo Monitor ============= */
 function atualizarVistaMonitor(totaisOverride) {
-  const totais = totaisOverride || contarTotaisLocais();
+  const totais = totaisOverride || TOTAIS_BASE_DIA || contarTotaisLocais();
   const shopee = Number(totais.shopee) || 0;
   const ml = Number(totais.mercado_livre) || 0;
   const avulso = Number(totais.avulso) || 0;
   const total = Number(totais.total) || 0;
+  const sessao = contarTotaisLocais();
 
   const el = (id) => qs("#" + id);
   if (el("monitor-total")) el("monitor-total").textContent = total;
@@ -1097,6 +1162,9 @@ function atualizarVistaMonitor(totaisOverride) {
   if (el("monitor-ml")) el("monitor-ml").textContent = ml;
   if (el("monitor-avulso")) el("monitor-avulso").textContent = avulso;
   if (el("monitor-cliente")) el("monitor-cliente").textContent = BASE_ATUAL || "—";
+  if (el("monitor-sessao-total")) {
+    el("monitor-sessao-total").textContent = `Nesta leitura: ${Number(sessao.total) || 0}`;
+  }
 
   const ultima = COLETAS.length ? COLETAS[COLETAS.length - 1] : null;
   const wrap = el("monitor-ultima-wrapper");
@@ -1276,6 +1344,11 @@ COLETAS.push({
   qr_payload_raw: parsed.qr_payload_raw || undefined,
   is_grande: false
 });
+if (!TOTAIS_BASE_DIA) {
+  TOTAIS_BASE_DIA = { total: 0, shopee: 0, mercado_livre: 0, avulso: 0 };
+}
+ajustarTotaisDiaPorServico(servico, 1);
+atualizarResumo();
 toast("Código registrado.");
 Sound.play("ok");
 
@@ -2511,6 +2584,11 @@ if (duplicado) {
       };
 
       COLETAS.push(novoItem);
+      if (!TOTAIS_BASE_DIA) {
+        TOTAIS_BASE_DIA = { total: 0, shopee: 0, mercado_livre: 0, avulso: 0 };
+      }
+      ajustarTotaisDiaPorServico(novoItem.servico, 1);
+      atualizarResumo();
       totalLidos++;
       atualizarContador();
       showMsg("info", `Registrado ✓ (${totalLidos})`);
@@ -2543,7 +2621,7 @@ if (duplicado) {
         BASE_ATUAL = null;
         STORAGE_KEY = null;
         TOTAIS_BASE_DIA = null;
-        setResumoTitulo("Resumo das Leituras Atuais", 'Exibindo até <strong>150</strong> itens');
+        setResumoTitulo("Resumo do dia", "Selecione uma base para ver o total");
         atualizarResumo();
         atualizarLabelPickerBase(sel);
         renderBasePickerPanel(sel);
