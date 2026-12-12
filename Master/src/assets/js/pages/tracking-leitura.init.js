@@ -1538,12 +1538,10 @@ async function registrar() {
         if (patchResp.status === 409 && patchCode === "TRANSFERENCIA_AGUARDANDO_ACEITE") {
           const tid = patchResp.transferencia_id || patchResp?.data?.detail?.transferencia_id;
           const msgAguardar =
-            patchResp.error ||
-            patchResp?.data?.detail?.message ||
-            "A transferência aguarda o aceite do entregador atual.";
+            "Transferência entre motoboys: aguarda o aceite do entregador de origem. Operação (admin/root/operador) assume na hora, sem este passo.";
           const sw = await Swal.fire({
             icon: "info",
-            title: "Aguardando aceite",
+            title: "Aguardando aceite (motoboy)",
             text: msgAguardar,
             showCancelButton: !!tid,
             confirmButtonText: "Entendi",
