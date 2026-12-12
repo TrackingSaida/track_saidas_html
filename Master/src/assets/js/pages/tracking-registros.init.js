@@ -1592,6 +1592,16 @@ function setupPagerEvents() {
     return String(evento || "legacy").toLowerCase() + ":" + String(tentativa || 1);
   }
 
+  /** Infere evento tipado pelo path da key (ex.: saida/1/devolucao/a.jpg). */
+  function inferEventoFromFotoKey(key) {
+    var k = String(key || "").toLowerCase();
+    if (k.indexOf("/devolucao/") !== -1) return "devolucao";
+    if (k.indexOf("/lancar_avulso/") !== -1) return "lancar_avulso";
+    if (k.indexOf("/entregue/") !== -1) return "entregue";
+    if (k.indexOf("/ausente/") !== -1) return "ausente";
+    return null;
+  }
+
   /**
    * Monta mapa evento:tentativa -> [{ url, globalIndex, createdAt, ... }].
    * fotosTipadas: [{ key, evento, tentativa, created_at }]; urlsByKey: { key: url }.
@@ -1608,7 +1618,9 @@ function setupPagerEvents() {
       if (!key) return;
       var url = urlsByKey[key];
       if (!url) return;
-      var ev = String((item && item.evento) || "legacy").toLowerCase();
+      // Path tipado manda sobre metadata (evita entregue com key …/devolucao/…).
+      var inferredEv = inferEventoFromFotoKey(key);
+      var ev = inferredEv || String((item && item.evento) || "legacy").toLowerCase() || "legacy";
       var tent = Number(item && item.tentativa) || 1;
       var gkey = grupoFotoKey(ev, tent);
       var globalIndex = Array.isArray(fotoKeysOrder) ? fotoKeysOrder.indexOf(key) : -1;
@@ -1730,6 +1742,15 @@ function setupPagerEvents() {
     var legacy = groups[grupoFotoKey("legacy", 1)] || [];
     if (legacy.length) {
       legacy.forEach(function(photo) {
+        var inferred = inferEventoFromFotoKey(photo && photo.key);
+        if (inferred === "devolucao") {
+          var lastDev = findLastHistoricoIndexByKeys(historico, isEventoDevolucao);
+          if (lastDev >= 0) {
+            if (!devolucaoMap[lastDev]) devolucaoMap[lastDev] = [];
+            devolucaoMap[lastDev].push(photo);
+          }
+          return;
+        }
         var lastEntrega = findLastHistoricoIndexByKeys(historico, isEventoEntrega);
         var lastAusencia = findLastHistoricoIndexByKeys(historico, isEventoAusencia);
         var lastAvulso = findLastHistoricoIndexByKeys(historico, isEventoOrigemAvulso);
@@ -1770,12 +1791,16 @@ function setupPagerEvents() {
   /** Índice global da 1ª foto do último evento com comprovante (para export/share). */
   function indexExportUltimoEvento(historico, groups) {
     var maps = buildEventPhotoMaps(historico, groups);
+    // Devolução tem prioridade: pacote cancelado ainda deve exportar o comprovante dela.
+    for (var d = historico.length - 1; d >= 0; d--) {
+      var fotosDev = maps.devolucaoMap[d] || [];
+      if (fotosDev.length) return fotosDev[0].globalIndex;
+    }
     for (var i = historico.length - 1; i >= 0; i--) {
       var fotos =
         maps.entregaMap[i] ||
         maps.ausenciaMap[i] ||
         maps.avulsoMap[i] ||
-        maps.devolucaoMap[i] ||
         [];
       if (fotos.length) return fotos[0].globalIndex;
     }
