@@ -3175,13 +3175,11 @@ function setupPagerEvents() {
             var tid409 = r.transferencia_id || r.data?.detail?.transferencia_id;
             if (code409 === "TRANSFERENCIA_AGUARDANDO_ACEITE") {
               var msg409 =
-                r.error ||
-                r.data?.detail?.message ||
-                "A transferência aguarda o aceite do entregador atual.";
+                "Transferência entre motoboys: aguarda o aceite do entregador de origem. Operação (admin/root/operador) assume na hora, sem este passo.";
               if (window.Swal && tid409) {
                 return Swal.fire({
                   icon: "info",
-                  title: "Aguardando aceite",
+                  title: "Aguardando aceite (motoboy)",
                   text: msg409,
                   showCancelButton: true,
                   confirmButtonText: "Entendi",
