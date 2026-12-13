@@ -64,6 +64,11 @@ function roleDisplayName(role) {
     })[Number(role)] || "Desconhecido";
 }
 
+function isStaffOperacionalRole(role) {
+    const r = Number(role);
+    return r === 0 || r === 1 || r === 2;
+}
+
 function ensureRootRoleOptions() {
     if (!isCurrentUserRoot()) {
         const roleSelect = document.getElementById("role");
@@ -218,6 +223,10 @@ function initUsers() {
     const btnReset = document.getElementById("btnHeaderReset");
     if (btnReset) {
         btnReset.addEventListener("click", resetPasswordFromSelection);
+    }
+    const btnMotoboyOperacional = document.getElementById("btnHeaderMotoboyOperacional");
+    if (btnMotoboyOperacional) {
+        btnMotoboyOperacional.addEventListener("click", ensureMotoboyOperacionalFromSelection);
     }
 
     document.getElementById("toggleAtivos").addEventListener("change", applyFilters);
@@ -904,6 +913,11 @@ function setupRowSelection() {
             if (btnReset) {
                 btnReset.disabled = ids.length !== 1;
             }
+            const btnMotoboyOperacional = document.getElementById("btnHeaderMotoboyOperacional");
+            if (btnMotoboyOperacional) {
+                const staffRole = tr && isStaffOperacionalRole(tr.dataset.role);
+                btnMotoboyOperacional.disabled = ids.length !== 1 || !staffRole;
+            }
             if (ids.length === 1 && isMotoboy) {
                 loadMotoboyDetailById(ids[0]);
             } else {
@@ -1516,6 +1530,110 @@ async function resetPasswordFromSelection() {
             icon: "error",
             title: "Erro inesperado",
             text: err.message || "Falha ao resetar senha.",
+        });
+    }
+}
+
+
+// =====================================================================
+// MOTOBOY OPERACIONAL (staff 0–2)
+// =====================================================================
+
+async function ensureMotoboyOperacionalFromSelection() {
+    const ids = getSelectedIds();
+    if (ids.length !== 1) return;
+    const id = ids[0];
+
+    const tr = document.querySelector(`#tbody-users tr[data-id="${id}"]`);
+    const nome = tr ? (tr.children[1]?.textContent || "").trim() : "";
+    const targetRole = tr ? Number(tr.dataset.role) : null;
+
+    if (!isStaffOperacionalRole(targetRole)) {
+        await Swal.fire({
+            icon: "info",
+            title: "Perfil incompatível",
+            text: "Motoboy operacional aplica-se apenas a root, administrador ou operador.",
+        });
+        return;
+    }
+
+    if (!isCurrentUserRoot() && targetRole === 0) {
+        await Swal.fire({
+            icon: "error",
+            title: "Não permitido",
+            text: "Não é permitido alterar usuário root.",
+        });
+        return;
+    }
+
+    const { isConfirmed } = await Swal.fire({
+        icon: "question",
+        title: "Garantir Motoboy operacional?",
+        html: `
+            <p>Será criado ou reativado o perfil <strong>Motoboy operacional</strong> de
+            <strong>${nome || id}</strong>, necessário para montar carga e creditar entregas no app.</p>
+            <p class="text-muted mb-0">Não substitui o cadastro completo de motoboy (role Motoboy).</p>
+        `,
+        showCancelButton: true,
+        confirmButtonText: "Garantir",
+        cancelButtonText: "Cancelar",
+    });
+
+    if (!isConfirmed) return;
+
+    try {
+        const resp = await fetch(`${API}/${id}/motoboy-operacional/ensure`, {
+            method: "POST",
+            credentials: "include",
+        });
+
+        if (!resp.ok) {
+            if (resp.status === 401) {
+                await Swal.fire({
+                    icon: "warning",
+                    title: "Sessão expirada",
+                    text: "Faça login novamente para continuar.",
+                });
+                location.href = "auth-signin-tracking-v2.html";
+                return;
+            }
+
+            let mensagem = "Não foi possível garantir o Motoboy operacional.";
+            try {
+                const json = await resp.json();
+                if (json.detail) {
+                    if (typeof json.detail === "object" && json.detail.message) {
+                        mensagem = String(json.detail.message);
+                    } else {
+                        mensagem = String(json.detail);
+                    }
+                }
+            } catch {}
+
+            await Swal.fire({
+                icon: "error",
+                title: "Falha na operação",
+                text: mensagem,
+            });
+            return;
+        }
+
+        const data = await resp.json();
+        const criado = !!data.created;
+        await Swal.fire({
+            icon: "success",
+            title: criado ? "Perfil criado!" : "Perfil já existente",
+            html: criado
+                ? `Motoboy operacional criado (ID <strong>${data.motoboy_id}</strong>). O usuário já pode usar carga e crédito no app.`
+                : `Motoboy operacional reativado ou atualizado (ID <strong>${data.motoboy_id}</strong>).`,
+            timer: 2800,
+            showConfirmButton: true,
+        });
+    } catch (err) {
+        await Swal.fire({
+            icon: "error",
+            title: "Erro inesperado",
+            text: err.message || "Falha ao garantir Motoboy operacional.",
         });
     }
 }
