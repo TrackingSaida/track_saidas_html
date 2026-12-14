@@ -128,6 +128,16 @@
       }
       html += renderRanking(bloco.rankings && bloco.rankings.A7, "Dificuldades (A7)");
       html += renderRanking(bloco.rankings && bloco.rankings.A9, "Fora do ROTEVO (A9)");
+      html += renderRanking(
+        bloco.outros_sistemas && bloco.outros_sistemas.A18,
+        "Outro sistema de gestão (A18)"
+      );
+      html += renderRanking(bloco.rankings && bloco.rankings.A19, "Por que parou o outro sistema (A19)");
+      html += renderRanking(bloco.rankings && bloco.rankings.A20, "O que gostava no outro sistema (A20)");
+      html += renderRanking(
+        bloco.outros_sistemas && bloco.outros_sistemas.A21,
+        "Preferência web vs app (A21)"
+      );
       html += renderRanking(bloco.rankings && bloco.rankings.A10, "Prioridades (A10)");
       html += renderRanking(bloco.whatsapp && bloco.whatsapp.A11, "WhatsApp frequência");
       html += renderRanking(bloco.whatsapp && bloco.whatsapp.A12, "WhatsApp tempo");
