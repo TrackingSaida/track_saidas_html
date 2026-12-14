@@ -2714,6 +2714,24 @@ if (duplicado) {
     qs("#btnImportColetaVoltar")?.classList.toggle("d-none", step === "file" || step === "result");
   }
 
+  function setImportColetaLoading(ativo, texto) {
+    const box = qs("#import-coleta-loading");
+    const txt = qs("#import-coleta-loading-txt");
+    const fileInput = qs("#importColetaFile");
+    const btnAnalisar = qs("#btnImportColetaAnalisar");
+    const btnConfirmar = qs("#btnImportColetaConfirmar");
+    const btnVoltar = qs("#btnImportColetaVoltar");
+    box?.classList.toggle("d-none", !ativo);
+    if (txt && texto) txt.textContent = texto;
+    if (fileInput) fileInput.disabled = !!ativo;
+    if (btnAnalisar) {
+      btnAnalisar.disabled = !!ativo;
+      btnAnalisar.textContent = ativo ? "Analisando…" : "Analisar arquivo";
+    }
+    if (btnConfirmar) btnConfirmar.disabled = !!ativo;
+    if (btnVoltar) btnVoltar.disabled = !!ativo;
+  }
+
   function openImportColetaModal() {
     const baseNome = qs("#selBase")?.value;
     if (!baseNome) {
@@ -2726,6 +2744,7 @@ if (duplicado) {
     const label = qs("#import-coleta-base-label");
     if (label) label.textContent = `Base: ${baseNome}`;
     qs("#import-coleta-geo-progress")?.classList.add("d-none");
+    setImportColetaLoading(false);
     setImportColetaStep("file");
     importColetaModal()?.show();
   }
@@ -2749,11 +2768,8 @@ if (duplicado) {
       toast("Escolha um arquivo CSV ou Excel.", false);
       return;
     }
-    const btn = qs("#btnImportColetaAnalisar");
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = "Analisando…";
-    }
+    setImportColetaStep("file");
+    setImportColetaLoading(true, `Analisando ${file.name}…`);
     try {
       const fd = new FormData();
       fd.append("file", file);
@@ -2798,6 +2814,7 @@ if (duplicado) {
       if (linhas.length > amostra.length) {
         tbody.innerHTML += `<tr><td colspan="5" class="text-muted small">… e mais ${linhas.length - amostra.length} linhas</td></tr>`;
       }
+      setImportColetaLoading(false);
       setImportColetaStep("preview");
       if (!(data.total_importar > 0)) {
         qs("#btnImportColetaConfirmar")?.setAttribute("disabled", "disabled");
@@ -2805,12 +2822,8 @@ if (duplicado) {
         qs("#btnImportColetaConfirmar")?.removeAttribute("disabled");
       }
     } catch (err) {
+      setImportColetaLoading(false);
       toast(err?.message || "Falha ao analisar o arquivo.", false);
-    } finally {
-      if (btn) {
-        btn.disabled = false;
-        btn.textContent = "Analisar arquivo";
-      }
     }
   }
 
@@ -2864,6 +2877,7 @@ if (duplicado) {
       btn.disabled = true;
       btn.textContent = "Confirmando…";
     }
+    qs("#btnImportColetaVoltar") && (qs("#btnImportColetaVoltar").disabled = true);
     try {
       const linhas = (IMPORT_COLETA_PREVIEW.linhas || []).filter((l) =>
         ["importar", "adotar"].includes(l.acao)
@@ -2928,6 +2942,13 @@ if (duplicado) {
   qs("#btnImportColetaConfirmar")?.addEventListener("click", () => confirmarImportColeta());
   qs("#btnImportColetaVoltar")?.addEventListener("click", () => {
     IMPORT_COLETA_PREVIEW = null;
+    setImportColetaLoading(false);
     setImportColetaStep("file");
+  });
+  // Ao escolher o arquivo, inicia a análise com feedback de carregamento.
+  qs("#importColetaFile")?.addEventListener("change", () => {
+    const file = qs("#importColetaFile")?.files?.[0];
+    if (!file) return;
+    void analisarImportColeta();
   });
 })();
