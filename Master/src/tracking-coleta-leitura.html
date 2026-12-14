@@ -359,9 +359,13 @@
                 Use as colunas <strong>Pacote</strong>, <strong>Endereço</strong> e <strong>Cliente</strong>.
               </p>
               <p class="small text-muted mb-3" id="import-coleta-base-label">Base: —</p>
-              <div class="mb-0">
+              <div class="mb-3">
                 <label for="importColetaFile" class="form-label">Arquivo .csv ou .xlsx</label>
                 <input type="file" class="form-control" id="importColetaFile" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+              </div>
+              <div id="import-coleta-loading" class="d-none text-center py-3">
+                <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
+                <p class="mt-2 mb-0 text-muted" id="import-coleta-loading-txt">Analisando arquivo…</p>
               </div>
             </div>
 
@@ -408,8 +412,20 @@
                   <div id="imp-col-geo-bar" class="progress-bar" role="progressbar" style="width: 0%"></div>
                 </div>
               </div>
+              <p class="text-muted mb-0 mt-3" id="import-coleta-result-msg">Importação concluída.</p>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal" id="btnImportColetaFechar">Fechar</button>
+            <button type="button" class="btn btn-soft-secondary d-none" id="btnImportColetaVoltar">Voltar</button>
+            <button type="button" class="btn btn-primary" id="btnImportColetaAnalisar">Analisar arquivo</button>
+            <button type="button" class="btn btn-success d-none" id="btnImportColetaConfirmar">Confirmar</button>
+          </div>
+        </div>
+      </div>
+    </div>
 
-    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=6"></script>
+    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=8"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>
