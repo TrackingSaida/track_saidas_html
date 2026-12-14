@@ -880,11 +880,15 @@ const DDD_VALIDOS = new Set([
 function normalizeShopeeCodigo(raw, allDigits) {
   const text = toAsciiDigits(String(raw || "")).toUpperCase().trim();
   if (isCodigoShopee(text)) return text;
-  const sh = text.match(/(?:^|[^A-Z0-9])(BR(?:\d{13}|\d{12}[A-Z]))(?=$|[^A-Z0-9])/i);
+  const sh = text.match(/(BR(?:\d{13}|\d{12}[A-Z]))/i);
   if (sh) return sh[1].toUpperCase();
-  const digits = String(allDigits || text.replace(/\D+/g, ""));
-  if ((digits.length === 12 || digits.length === 13) && /^\d+$/.test(digits)) {
-    const candidate = "BR" + digits;
+  // Só inventa BR quando o texto inteiro é numérico. Não raspar LM/LOG/Magalu.
+  if (/^\d+$/.test(text) && (text.length === 12 || text.length === 13)) {
+    const candidate = "BR" + text;
+    if (isCodigoShopee(candidate)) return candidate;
+  }
+  if (/^\d{12}[A-Z]$/.test(text)) {
+    const candidate = "BR" + text;
     if (isCodigoShopee(candidate)) return candidate;
   }
   return null;
@@ -899,7 +903,9 @@ function isCodigoRte(raw) {
 }
 
 function isTelefoneBrasil(raw, allDigits) {
-  let digits = String(allDigits != null ? allDigits : toAsciiDigits(String(raw || "")).replace(/\D+/g, ""));
+  const text = toAsciiDigits(String(raw || "")).toUpperCase().trim();
+  if (!text || /[A-Z]/.test(text)) return null;
+  let digits = String(allDigits != null ? allDigits : text.replace(/\D+/g, ""));
   if (!digits) return null;
   if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
     digits = digits.slice(2);
@@ -915,13 +921,21 @@ function isTelefoneBrasil(raw, allDigits) {
   return digits;
 }
 
+function extractMlCodigo(raw) {
+  const text = toAsciiDigits(String(raw || "")).toUpperCase().trim();
+  if (!text || /[A-Z]/.test(text)) return null;
+  const digits = text.replace(/\D+/g, "");
+  const mlRun = digits.match(/4[5-9]\d{9,}/);
+  return mlRun ? mlRun[0].slice(0, 11) : null;
+}
+
 function classifyCodigoText(codigoRaw) {
   const raw = toAsciiDigits(String(codigoRaw || "")).toUpperCase().trim();
   const allDigits = raw.replace(/\D+/g, "");
   const shopee = normalizeShopeeCodigo(raw, allDigits);
   if (shopee) return { ok: true, servico: "Shopee", codigo: shopee };
-  const mlRun = allDigits.match(/4[5-9]\d{9,}/);
-  if (mlRun) return { ok: true, servico: "Mercado Livre", codigo: mlRun[0].slice(0, 11) };
+  const ml = extractMlCodigo(raw);
+  if (ml) return { ok: true, servico: "Mercado Livre", codigo: ml };
   if (isAvulsoGerado(raw)) return { ok: true, servico: "Avulso", codigo: raw.trim().toUpperCase() };
   if (isCodigoRte(raw)) return { ok: true, servico: "Avulso", codigo: raw.trim().toUpperCase() };
   const phone = isTelefoneBrasil(raw, allDigits);
@@ -967,9 +981,18 @@ function classifyCodigo(rawInput){
     return { ok:true, servico:"Shopee", codigo: shopee };
   }
 
-  const mlRun = allDigits.match(/4[5-9]\d{9,}/);
-  if (mlRun) {
-    return { ok:true, servico:"Mercado Livre", codigo: mlRun[0].slice(0, 11), qr_payload_raw: rawInputStr };
+  const grouper = raw.match(/EXTERNAL_GROUPER_CODE\^Ç\^(\d+)\^/);
+  if (grouper) {
+    const mlGrouper = extractMlCodigo(grouper[1]);
+    if (mlGrouper) {
+      return { ok:true, servico:"Mercado Livre", codigo: mlGrouper, qr_payload_raw: rawInputStr };
+    }
+    return { ok:false, motivo:"Padrão não configurado" };
+  }
+
+  const ml = extractMlCodigo(raw);
+  if (ml) {
+    return { ok:true, servico:"Mercado Livre", codigo: ml, qr_payload_raw: rawInputStr };
   }
 
   if (isAvulsoGerado(raw)) {
