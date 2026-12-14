@@ -482,11 +482,50 @@ const BASE_PICKER_STATE = {
   },
 };
 
+/** Evita /situacao atrasada regredir base importada (nome + dia). */
+let IMPORT_STATUS_STICKY = null;
+
+function aplicarStickyImportNaLista(list, dataOperacao) {
+  const sticky = IMPORT_STATUS_STICKY;
+  if (!sticky || !Array.isArray(list) || !list.length) return list;
+  const dia = String(dataOperacao || dataOperacaoAtual() || hojeOperacaoLocal()).slice(0, 10);
+  if (sticky.dia !== dia) return list;
+  const alvo = String(sticky.nome || "").trim();
+  if (!alvo) return list;
+  return list.map((item) => {
+    if (item.nome !== alvo) return item;
+    const st = statusColetaNormalizado(item.statusSeletor);
+    if (st === sticky.status || st === "coletado" || st === "sem_volume") {
+      IMPORT_STATUS_STICKY = null;
+      return item;
+    }
+    return {
+      ...item,
+      statusSeletor: sticky.status,
+      totais: sticky.totais
+        ? {
+            total: Number(sticky.totais.total) || 0,
+            shopee: Number(sticky.totais.shopee) || 0,
+            mercado_livre: Number(sticky.totais.mercado_livre) || 0,
+            avulso: Number(sticky.totais.avulso) || 0,
+          }
+        : item.totais,
+    };
+  });
+}
+
 function labelGrupoSeletor(status) {
   if (status === "em_coleta") return "Em coleta";
   if (status === "sem_volume") return "Sem volume";
   if (status === "coletado") return "Coletadas";
   return "Pendentes";
+}
+
+function labelStatusBaseSingular(status) {
+  if (status === "em_coleta") return "Em coleta";
+  if (status === "sem_volume") return "Sem volume";
+  if (status === "coletado") return "Coletada";
+  return "";
 }
 
 function classeBadgeGrupoSeletor(status) {
@@ -509,10 +548,27 @@ function syncSelectOptionsFromList(sel, list, placeholder) {
 }
 
 function atualizarLabelPickerBase(sel) {
+  const nameEl = qs("#basePickerToggleName");
+  const statusEl = qs("#basePickerToggleStatus");
   const label = qs("#basePickerToggleLabel");
-  if (!label) return;
   const valor = (sel && sel.value) || "";
-  label.textContent = valor || "Selecione...";
+  const nome = valor || "Selecione...";
+  if (nameEl) {
+    nameEl.textContent = nome;
+  } else if (label) {
+    label.textContent = nome;
+  }
+  if (!statusEl) return;
+  const item = valor ? itemSeletorPorNome(valor) : null;
+  const st = item ? statusColetaNormalizado(item.statusSeletor) : "";
+  const chip = labelStatusBaseSingular(st);
+  if (!chip || !valor) {
+    statusEl.className = "base-picker-toggle-status d-none";
+    statusEl.textContent = "";
+    return;
+  }
+  statusEl.className = `base-picker-toggle-status badge-coleta-status ${classeBadgeGrupoSeletor(st)}`;
+  statusEl.textContent = chip;
 }
 
 function setBasePickerOpen(open) {
@@ -2056,11 +2112,17 @@ document.addEventListener("DOMContentLoaded", async () => {
       const situacao = await carregarSituacaoColetas(dia);
       if (situacao && Array.isArray(situacao.itens)) {
         const basesRaw = (BASE_PICKER_STATE.list || []).map((i) => i.raw).filter(Boolean);
-        const list = basesParaSeletorColeta(basesRaw, situacao.itens, dia);
+        let list = basesParaSeletorColeta(basesRaw, situacao.itens, dia);
+        list = aplicarStickyImportNaLista(list, dia);
         if (list.length) {
           montarSeletorBases(qs("#selBase"), list, { comGrupos: true, placeholder: "Selecione..." });
           if (expandStatus) {
             BASE_PICKER_STATE.expanded[expandStatus] = true;
+            renderBasePickerPanel(qs("#selBase"));
+          }
+          const sticky = IMPORT_STATUS_STICKY;
+          if (sticky && sticky.dia === String(dia).slice(0, 10) && sticky.status) {
+            BASE_PICKER_STATE.expanded[sticky.status] = true;
             renderBasePickerPanel(qs("#selBase"));
           }
         }
@@ -2744,10 +2806,31 @@ if (duplicado) {
   window.addEventListener("beforeunload", stopScanner);
   // ---------- Importar arquivo de coleta (CSV/XLSX) ----------
   let IMPORT_COLETA_PREVIEW = null;
+  let IMPORT_COLETA_GEO_RUNNING = false;
+  let IMPORT_COLETA_GEO_GEN = 0;
 
   function importColetaModal() {
     const el = qs("#modalImportColeta");
     return el && window.bootstrap ? bootstrap.Modal.getOrCreateInstance(el) : null;
+  }
+
+  function bumpImportColetaGeoGen() {
+    IMPORT_COLETA_GEO_GEN += 1;
+    return IMPORT_COLETA_GEO_GEN;
+  }
+
+  function resetImportColetaGeoUi() {
+    bumpImportColetaGeoGen();
+    IMPORT_COLETA_GEO_RUNNING = false;
+    qs("#import-coleta-geo-block")?.classList.add("d-none");
+    qs("#import-coleta-geo-progress")?.classList.add("d-none");
+    qs("#import-coleta-geo-done")?.classList.add("d-none");
+    const bar = qs("#imp-col-geo-bar");
+    if (bar) bar.style.width = "0%";
+    const txt = qs("#imp-col-geo-txt");
+    if (txt) txt.textContent = "0/0";
+    qs("#imp-col-res-geo") && (qs("#imp-col-res-geo").textContent = "0");
+    qs("#imp-col-res-geofail") && (qs("#imp-col-res-geofail").textContent = "0");
   }
 
   function setImportColetaStep(step) {
@@ -2757,6 +2840,16 @@ if (duplicado) {
     qs("#btnImportColetaAnalisar")?.classList.toggle("d-none", step !== "file");
     qs("#btnImportColetaConfirmar")?.classList.toggle("d-none", step !== "preview");
     qs("#btnImportColetaVoltar")?.classList.toggle("d-none", step === "file" || step === "result");
+    const btnFechar = qs("#btnImportColetaFechar");
+    if (btnFechar) {
+      btnFechar.textContent = step === "result" ? "Pronto" : "Fechar";
+      btnFechar.classList.toggle("btn-success", step === "result");
+      btnFechar.classList.toggle("btn-light", step !== "result");
+    }
+    const btnConfirmar = qs("#btnImportColetaConfirmar");
+    if (btnConfirmar && step === "preview") {
+      btnConfirmar.textContent = "Confirmar";
+    }
   }
 
   function setImportColetaLoading(ativo, texto) {
@@ -2773,7 +2866,10 @@ if (duplicado) {
       btnAnalisar.disabled = !!ativo;
       btnAnalisar.textContent = ativo ? "Analisando…" : "Analisar arquivo";
     }
-    if (btnConfirmar) btnConfirmar.disabled = !!ativo;
+    if (btnConfirmar) {
+      btnConfirmar.disabled = !!ativo;
+      if (!ativo) btnConfirmar.textContent = "Confirmar";
+    }
     if (btnVoltar) btnVoltar.disabled = !!ativo;
   }
 
@@ -2788,7 +2884,10 @@ if (duplicado) {
     if (file) file.value = "";
     const label = qs("#import-coleta-base-label");
     if (label) label.textContent = `Base: ${baseNome}`;
-    qs("#import-coleta-geo-progress")?.classList.add("d-none");
+    resetImportColetaGeoUi();
+    qs("#import-coleta-result-status-wrap")?.classList.add("d-none");
+    const totaisEl = qs("#import-coleta-result-totais");
+    if (totaisEl) totaisEl.textContent = "";
     setImportColetaLoading(false);
     setImportColetaStep("file");
     importColetaModal()?.show();
@@ -2873,20 +2972,40 @@ if (duplicado) {
   }
 
   async function geocodeImportLotes(ids) {
+    const block = qs("#import-coleta-geo-block");
     const progress = qs("#import-coleta-geo-progress");
+    const doneEl = qs("#import-coleta-geo-done");
     const bar = qs("#imp-col-geo-bar");
     const txt = qs("#imp-col-geo-txt");
+    const gen = IMPORT_COLETA_GEO_GEN;
+    const stillActive = () => gen === IMPORT_COLETA_GEO_GEN;
     if (!ids.length) {
-      qs("#imp-col-res-geo").textContent = "0";
-      qs("#imp-col-res-geofail").textContent = "0";
+      if (!stillActive()) return;
+      block?.classList.add("d-none");
+      progress?.classList.add("d-none");
+      doneEl?.classList.add("d-none");
+      qs("#imp-col-res-geo") && (qs("#imp-col-res-geo").textContent = "0");
+      qs("#imp-col-res-geofail") && (qs("#imp-col-res-geofail").textContent = "0");
+      IMPORT_COLETA_GEO_RUNNING = false;
       return;
     }
+    IMPORT_COLETA_GEO_RUNNING = true;
+    block?.classList.remove("d-none");
     progress?.classList.remove("d-none");
+    doneEl?.classList.add("d-none");
+    if (txt) txt.textContent = `0/${ids.length}`;
+    if (bar) {
+      bar.style.width = "0%";
+      bar.setAttribute("aria-valuenow", "0");
+    }
+    qs("#imp-col-res-geo") && (qs("#imp-col-res-geo").textContent = "0");
+    qs("#imp-col-res-geofail") && (qs("#imp-col-res-geofail").textContent = "0");
     let done = 0;
     let ok = 0;
     let fail = 0;
     const chunkSize = 20;
     for (let i = 0; i < ids.length; i += chunkSize) {
+      if (!stillActive()) return;
       const chunk = ids.slice(i, i + chunkSize);
       try {
         const r = await fetch(`${getBaseUrl()}/coletas/import/geocode`, {
@@ -2895,6 +3014,7 @@ if (duplicado) {
           headers: { "Content-Type": "application/json", Accept: "application/json" },
           body: JSON.stringify({ id_saidas: chunk }),
         });
+        if (!stillActive()) return;
         const data = await r.json().catch(() => ({}));
         if (r.ok) {
           ok += Number(data.com_coordenada || 0);
@@ -2903,15 +3023,30 @@ if (duplicado) {
           fail += chunk.length;
         }
       } catch (_) {
+        if (!stillActive()) return;
         fail += chunk.length;
       }
       done += chunk.length;
+      if (!stillActive()) return;
       const pct = Math.round((done / ids.length) * 100);
-      if (bar) bar.style.width = `${pct}%`;
+      if (bar) {
+        bar.style.width = `${pct}%`;
+        bar.setAttribute("aria-valuenow", String(pct));
+      }
       if (txt) txt.textContent = `${done}/${ids.length}`;
+      qs("#imp-col-res-geo") && (qs("#imp-col-res-geo").textContent = String(ok));
+      qs("#imp-col-res-geofail") && (qs("#imp-col-res-geofail").textContent = String(fail));
     }
-    qs("#imp-col-res-geo").textContent = String(ok);
-    qs("#imp-col-res-geofail").textContent = String(fail);
+    if (!stillActive()) return;
+    IMPORT_COLETA_GEO_RUNNING = false;
+    progress?.classList.add("d-none");
+    if (doneEl) {
+      doneEl.classList.remove("d-none");
+      doneEl.textContent =
+        fail > 0
+          ? `Mapa atualizado. ${ok} com pin · ${fail} sem pin.`
+          : `Mapa atualizado. ${ok} endereço${ok === 1 ? "" : "s"} com pin.`;
+    }
   }
 
   async function confirmarImportColeta() {
@@ -2947,15 +3082,29 @@ if (duplicado) {
         const detail = data?.detail || data?.message || "Falha ao confirmar.";
         throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
       }
-      qs("#imp-col-res-ins").textContent = data.inseridos ?? 0;
-      qs("#imp-col-res-ado").textContent = data.adotados ?? 0;
-      qs("#imp-col-res-pul").textContent = data.pulados ?? 0;
+      const inseridos = Number(data.inseridos || 0);
+      const adotados = Number(data.adotados || 0);
+      const pulados = Number(data.pulados || 0);
+      const gravados = inseridos + adotados;
+      qs("#imp-col-res-ins").textContent = String(inseridos);
+      qs("#imp-col-res-ado").textContent = String(adotados);
+      qs("#imp-col-res-pul").textContent = String(pulados);
       const msg = qs("#import-coleta-result-msg");
       if (msg) {
-        msg.textContent = `Coleta atualizada. Total Flex ${data.contagem?.mercado_livre || 0}, Shopee ${data.contagem?.shopee || 0}, Avulso ${data.contagem?.avulso || 0}.`;
+        msg.textContent =
+          gravados > 0
+            ? `${gravados} pacote${gravados === 1 ? "" : "s"} gravado${gravados === 1 ? "" : "s"} na base ${baseNome}.`
+            : `Nenhum pacote novo. ${pulados} já existiam.`;
+      }
+      const title = qs("#import-coleta-result-title");
+      if (title) title.textContent = "Importação concluída";
+      const totaisEl = qs("#import-coleta-result-totais");
+      if (totaisEl) {
+        totaisEl.textContent = `Total Flex ${data.contagem?.mercado_livre || 0}, Shopee ${data.contagem?.shopee || 0}, Avulso ${data.contagem?.avulso || 0}.`;
       }
       // Impede reenvio acidental do mesmo preview.
       IMPORT_COLETA_PREVIEW = null;
+      resetImportColetaGeoUi();
       setImportColetaStep("result");
       // Atualiza resumo imediatamente com totais do confirm (antes do geocode).
       if (data.totais) {
@@ -2967,17 +3116,47 @@ if (duplicado) {
         };
         aplicarTotaisNaTela(TOTAIS_BASE_DIA);
       }
-      const statusBase = statusColetaNormalizado(data.status_base || "coletado");
-      // Otimista: move a base no seletor antes do GET /situacao.
-      if ((data.inseridos || 0) + (data.adotados || 0) > 0 || statusBase !== "pendente") {
+      const statusBase = statusColetaNormalizado(
+        data.status_base || (gravados > 0 ? "coletado" : "pendente")
+      );
+      const deveFixarStatus =
+        gravados > 0 || (statusBase !== "pendente" && statusBase !== "");
+      if (deveFixarStatus) {
+        IMPORT_STATUS_STICKY = {
+          nome: baseNome,
+          dia: String(dataOperacaoAtual() || hojeOperacaoLocal()).slice(0, 10),
+          status: statusBase,
+          totais: data.totais || TOTAIS_BASE_DIA,
+        };
         aplicarStatusBaseNoSeletor(baseNome, statusBase, data.totais || TOTAIS_BASE_DIA);
       }
       try {
         await recarregarSeletorBasesHoje({ expandStatus: statusBase });
       } catch (_) {}
+      // Não regradir para Pendente se /situacao atrasar após import com gravação.
+      if (deveFixarStatus) {
+        const atual = itemSeletorPorNome(baseNome);
+        if (!atual || atual.statusSeletor === "pendente" || atual.statusSeletor !== statusBase) {
+          aplicarStatusBaseNoSeletor(baseNome, statusBase, data.totais || TOTAIS_BASE_DIA);
+        }
+      }
+      const statusChipWrap = qs("#import-coleta-result-status-wrap");
+      const statusChip = qs("#import-coleta-result-status");
+      const labelStatus = labelStatusBaseSingular(statusBase);
+      if (statusChipWrap && statusChip && labelStatus && deveFixarStatus) {
+        statusChip.className = `badge-coleta-status ${classeBadgeGrupoSeletor(statusBase)}`;
+        statusChip.textContent = `Base agora: ${labelStatus}`;
+        statusChipWrap.classList.remove("d-none");
+      } else {
+        statusChipWrap?.classList.add("d-none");
+      }
       await atualizarResumoBaseSelecionada(BASE_ATUAL || baseNome);
-      toast("Importação concluída.", true);
-      await geocodeImportLotes(Array.isArray(data.geocode_pendentes) ? data.geocode_pendentes : []);
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Confirmar";
+      }
+      const geoIds = Array.isArray(data.geocode_pendentes) ? data.geocode_pendentes : [];
+      await geocodeImportLotes(geoIds);
     } catch (err) {
       toast(err?.message || "Falha ao confirmar importação.", false);
       if (btn) {
@@ -2994,6 +3173,11 @@ if (duplicado) {
     IMPORT_COLETA_PREVIEW = null;
     setImportColetaLoading(false);
     setImportColetaStep("file");
+  });
+  qs("#btnImportColetaFechar")?.addEventListener("click", () => {
+    if (IMPORT_COLETA_GEO_RUNNING) {
+      toast("Importação ok. Mapa segue em segundo plano.", true);
+    }
   });
   // Ao escolher o arquivo, inicia a análise com feedback de carregamento.
   qs("#importColetaFile")?.addEventListener("change", () => {
