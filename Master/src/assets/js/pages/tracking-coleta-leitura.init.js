@@ -2697,4 +2697,237 @@ if (duplicado) {
   });
 
   window.addEventListener("beforeunload", stopScanner);
+  // ---------- Importar arquivo de coleta (CSV/XLSX) ----------
+  let IMPORT_COLETA_PREVIEW = null;
+
+  function importColetaModal() {
+    const el = qs("#modalImportColeta");
+    return el && window.bootstrap ? bootstrap.Modal.getOrCreateInstance(el) : null;
+  }
+
+  function setImportColetaStep(step) {
+    qs("#import-coleta-step-file")?.classList.toggle("d-none", step !== "file");
+    qs("#import-coleta-step-preview")?.classList.toggle("d-none", step !== "preview");
+    qs("#import-coleta-step-result")?.classList.toggle("d-none", step !== "result");
+    qs("#btnImportColetaAnalisar")?.classList.toggle("d-none", step !== "file");
+    qs("#btnImportColetaConfirmar")?.classList.toggle("d-none", step !== "preview");
+    qs("#btnImportColetaVoltar")?.classList.toggle("d-none", step === "file" || step === "result");
+  }
+
+  function openImportColetaModal() {
+    const baseNome = qs("#selBase")?.value;
+    if (!baseNome) {
+      toast(typeof window.ownerTerm === "function" ? window.ownerTerm("selecione_a_base") : "Selecione a base antes de importar.", false);
+      return;
+    }
+    IMPORT_COLETA_PREVIEW = null;
+    const file = qs("#importColetaFile");
+    if (file) file.value = "";
+    const label = qs("#import-coleta-base-label");
+    if (label) label.textContent = `Base: ${baseNome}`;
+    qs("#import-coleta-geo-progress")?.classList.add("d-none");
+    setImportColetaStep("file");
+    importColetaModal()?.show();
+  }
+
+  function acaoBadge(acao) {
+    if (acao === "importar") return '<span class="badge bg-success-subtle text-success">Importar</span>';
+    if (acao === "adotar") return '<span class="badge bg-primary-subtle text-primary">Adotar</span>';
+    if (acao === "pular") return '<span class="badge bg-info-subtle text-info">Pular</span>';
+    return '<span class="badge bg-danger-subtle text-danger">Erro</span>';
+  }
+
+  async function analisarImportColeta() {
+    const baseNome = qs("#selBase")?.value;
+    const fileInput = qs("#importColetaFile");
+    const file = fileInput?.files?.[0];
+    if (!baseNome) {
+      toast("Selecione a base.", false);
+      return;
+    }
+    if (!file) {
+      toast("Escolha um arquivo CSV ou Excel.", false);
+      return;
+    }
+    const btn = qs("#btnImportColetaAnalisar");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Analisando…";
+    }
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const url = `${getBaseUrl()}/coletas/import/preview?base=${encodeURIComponent(baseNome)}`;
+      const r = await fetch(url, { method: "POST", credentials: "include", body: fd });
+      if (r.status === 401) {
+        location.href = "login.html";
+        return;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const detail = data?.detail || data?.message || "Falha ao analisar o arquivo.";
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      IMPORT_COLETA_PREVIEW = data;
+      qs("#imp-col-total").textContent = data.total_importar ?? 0;
+      qs("#imp-col-flex").textContent = data.total_flex ?? 0;
+      qs("#imp-col-shopee").textContent = data.total_shopee ?? 0;
+      qs("#imp-col-avulso").textContent = data.total_avulso ?? 0;
+      qs("#imp-col-pular").textContent = data.total_pular ?? 0;
+      qs("#imp-col-erro").textContent = data.total_erro ?? 0;
+      qs("#imp-col-end-ok").textContent = data.enderecos_completos ?? 0;
+      qs("#imp-col-end-parcial").textContent = data.enderecos_incompletos ?? 0;
+      const tbody = qs("#import-coleta-preview-tbody");
+      const linhas = Array.isArray(data.linhas) ? data.linhas : [];
+      // Mostra no máximo 80 linhas no preview para não travar o DOM
+      const amostra = linhas.slice(0, 80);
+      tbody.innerHTML = amostra
+        .map((l) => {
+          const codigo = escAttr((l.codigo_exibicao || l.pacote || "").toString().slice(0, 28));
+          const servico = escAttr(l.servico || "—");
+          const motivo = escAttr(l.motivo || (l.endereco?.endereco_formatado || "—"));
+          return `<tr>
+          <td>${escAttr(l.linha ?? "")}</td>
+          <td class="font-monospace">${codigo}</td>
+          <td>${servico}</td>
+          <td>${acaoBadge(l.acao)}</td>
+          <td class="small">${motivo}</td>
+        </tr>`;
+        })
+        .join("");
+      if (linhas.length > amostra.length) {
+        tbody.innerHTML += `<tr><td colspan="5" class="text-muted small">… e mais ${linhas.length - amostra.length} linhas</td></tr>`;
+      }
+      setImportColetaStep("preview");
+      if (!(data.total_importar > 0)) {
+        qs("#btnImportColetaConfirmar")?.setAttribute("disabled", "disabled");
+      } else {
+        qs("#btnImportColetaConfirmar")?.removeAttribute("disabled");
+      }
+    } catch (err) {
+      toast(err?.message || "Falha ao analisar o arquivo.", false);
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Analisar arquivo";
+      }
+    }
+  }
+
+  async function geocodeImportLotes(ids) {
+    const progress = qs("#import-coleta-geo-progress");
+    const bar = qs("#imp-col-geo-bar");
+    const txt = qs("#imp-col-geo-txt");
+    if (!ids.length) {
+      qs("#imp-col-res-geo").textContent = "0";
+      qs("#imp-col-res-geofail").textContent = "0";
+      return;
+    }
+    progress?.classList.remove("d-none");
+    let done = 0;
+    let ok = 0;
+    let fail = 0;
+    const chunkSize = 20;
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      const chunk = ids.slice(i, i + chunkSize);
+      try {
+        const r = await fetch(`${getBaseUrl()}/coletas/import/geocode`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ id_saidas: chunk }),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (r.ok) {
+          ok += Number(data.com_coordenada || 0);
+          fail += Number(data.falhas || 0);
+        } else {
+          fail += chunk.length;
+        }
+      } catch (_) {
+        fail += chunk.length;
+      }
+      done += chunk.length;
+      const pct = Math.round((done / ids.length) * 100);
+      if (bar) bar.style.width = `${pct}%`;
+      if (txt) txt.textContent = `${done}/${ids.length}`;
+    }
+    qs("#imp-col-res-geo").textContent = String(ok);
+    qs("#imp-col-res-geofail").textContent = String(fail);
+  }
+
+  async function confirmarImportColeta() {
+    const baseNome = qs("#selBase")?.value;
+    if (!baseNome || !IMPORT_COLETA_PREVIEW) return;
+    const btn = qs("#btnImportColetaConfirmar");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Confirmando…";
+    }
+    try {
+      const linhas = (IMPORT_COLETA_PREVIEW.linhas || []).filter((l) =>
+        ["importar", "adotar"].includes(l.acao)
+      );
+      const body = {
+        base: baseNome,
+        data_operacao: dataOperacaoAtual(),
+        linhas,
+      };
+      const r = await fetch(`${getBaseUrl()}/coletas/import/confirmar`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (r.status === 401) {
+        location.href = "login.html";
+        return;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const detail = data?.detail || data?.message || "Falha ao confirmar.";
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      qs("#imp-col-res-ins").textContent = data.inseridos ?? 0;
+      qs("#imp-col-res-ado").textContent = data.adotados ?? 0;
+      qs("#imp-col-res-pul").textContent = data.pulados ?? 0;
+      const msg = qs("#import-coleta-result-msg");
+      if (msg) {
+        msg.textContent = `Coleta atualizada. Total Flex ${data.contagem?.mercado_livre || 0}, Shopee ${data.contagem?.shopee || 0}, Avulso ${data.contagem?.avulso || 0}.`;
+      }
+      // Impede reenvio acidental do mesmo preview.
+      IMPORT_COLETA_PREVIEW = null;
+      setImportColetaStep("result");
+      // Atualiza resumo imediatamente com totais do confirm (antes do geocode).
+      if (data.totais) {
+        TOTAIS_BASE_DIA = {
+          total: data.totais.total ?? 0,
+          shopee: data.totais.shopee ?? 0,
+          mercado_livre: data.totais.mercado_livre ?? 0,
+          avulso: data.totais.avulso ?? 0,
+        };
+        aplicarTotaisNaTela(TOTAIS_BASE_DIA);
+      }
+      try {
+        await recarregarSeletorBasesHoje();
+      } catch (_) {}
+      await atualizarResumoBaseSelecionada(BASE_ATUAL || baseNome);
+      toast("Importação concluída.", true);
+      await geocodeImportLotes(Array.isArray(data.geocode_pendentes) ? data.geocode_pendentes : []);
+    } catch (err) {
+      toast(err?.message || "Falha ao confirmar importação.", false);
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Confirmar";
+      }
+    }
+  }
+
+  qs("#btnImportarColeta")?.addEventListener("click", openImportColetaModal);
+  qs("#btnImportColetaAnalisar")?.addEventListener("click", () => analisarImportColeta());
+  qs("#btnImportColetaConfirmar")?.addEventListener("click", () => confirmarImportColeta());
+  qs("#btnImportColetaVoltar")?.addEventListener("click", () => {
+    IMPORT_COLETA_PREVIEW = null;
+    setImportColetaStep("file");
+  });
 })();

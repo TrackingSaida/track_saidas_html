@@ -211,6 +211,9 @@
                     <button id="btnLancarAvulso" type="button" class="btn btn-outline-primary flex-fill">
                       <i class="ri-add-circle-line"></i> Lançar Avulso
                     </button>
+                    <button id="btnImportarColeta" type="button" class="btn btn-outline-secondary flex-fill" title="Importar pacotes lidos em outro sistema (CSV ou Excel)">
+                      <i class="ri-upload-2-line"></i> Importar arquivo
+                    </button>
                     <button id="btnMarcarSemVolume" type="button" class="btn btn-outline-secondary flex-fill d-none">
                       <i class="ri-inbox-unarchive-line"></i> Marcar sem volume
                     </button>
@@ -341,7 +344,72 @@
     @@include("partials/vendor-scripts.html")
     @@include("partials/scan-overlay.html")
 
-<script src="assets/js/pages/tracking-coleta-leitura.init.js?v=4"></script>
+    <!-- Modal: Importar coletas (CSV/Excel) -->
+    <div class="modal fade" id="modalImportColeta" tabindex="-1" aria-labelledby="importColetaLabel" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="importColetaLabel">Importar arquivo de coleta</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+          </div>
+          <div class="modal-body">
+            <div id="import-coleta-step-file">
+              <p class="text-muted mb-2">
+                Importe pacotes já lidos em LogManager, Traken ou outro sistema.
+                Use as colunas <strong>Pacote</strong>, <strong>Endereço</strong> e <strong>Cliente</strong>.
+              </p>
+              <p class="small text-muted mb-3" id="import-coleta-base-label">Base: —</p>
+              <div class="mb-0">
+                <label for="importColetaFile" class="form-label">Arquivo .csv ou .xlsx</label>
+                <input type="file" class="form-control" id="importColetaFile" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+              </div>
+            </div>
+
+            <div id="import-coleta-step-preview" class="d-none">
+              <div class="d-flex flex-wrap gap-2 mb-3" id="import-coleta-preview-resumo">
+                <span class="badge bg-dark-subtle text-dark">Total: <strong id="imp-col-total">0</strong></span>
+                <span class="badge bg-primary-subtle text-primary">Flex: <strong id="imp-col-flex">0</strong></span>
+                <span class="badge bg-warning-subtle text-warning">Shopee: <strong id="imp-col-shopee">0</strong></span>
+                <span class="badge bg-secondary-subtle text-secondary">Avulso: <strong id="imp-col-avulso">0</strong></span>
+                <span class="badge bg-info-subtle text-info">Já existiam: <strong id="imp-col-pular">0</strong></span>
+                <span class="badge bg-danger-subtle text-danger">Erros: <strong id="imp-col-erro">0</strong></span>
+              </div>
+              <p class="small text-muted mb-2">
+                Endereços completos: <strong id="imp-col-end-ok">0</strong> ·
+                incompletos: <strong id="imp-col-end-parcial">0</strong>
+              </p>
+              <div class="table-responsive" style="max-height: 320px;">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light sticky-top">
+                    <tr>
+                      <th>Linha</th>
+                      <th>Pacote</th>
+                      <th>Serviço</th>
+                      <th>Ação</th>
+                      <th>Detalhe</th>
+                    </tr>
+                  </thead>
+                  <tbody id="import-coleta-preview-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="import-coleta-step-result" class="d-none">
+              <div class="d-flex flex-wrap gap-2 mb-3">
+                <span class="badge bg-success-subtle text-success">Importados: <strong id="imp-col-res-ins">0</strong></span>
+                <span class="badge bg-primary-subtle text-primary">Adotados: <strong id="imp-col-res-ado">0</strong></span>
+                <span class="badge bg-info-subtle text-info">Pulados: <strong id="imp-col-res-pul">0</strong></span>
+                <span class="badge bg-success-subtle text-success">Com mapa: <strong id="imp-col-res-geo">0</strong></span>
+                <span class="badge bg-warning-subtle text-warning">Sem pin: <strong id="imp-col-res-geofail">0</strong></span>
+              </div>
+              <div id="import-coleta-geo-progress" class="d-none">
+                <p class="small mb-1">Localizando no mapa… <span id="imp-col-geo-txt">0/0</span></p>
+                <div class="progress" style="height: 8px;">
+                  <div id="imp-col-geo-bar" class="progress-bar" role="progressbar" style="width: 0%"></div>
+                </div>
+              </div>
+
+    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=6"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>

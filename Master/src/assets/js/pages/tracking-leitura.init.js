@@ -417,6 +417,7 @@ function alternarModoLeituras() {
 // Set de códigos já lidos na sessão — bloqueia duplicidade antes de qualquer request.
 // Performance: evita round-trip de rede quando o mesmo código é lido de novo (como COLETAS na coleta).
 const codigosLidosSessao = new Set();
+const qrUpgradeEnviado = new Set();
 
 // cache simples por sessão (usado em outras telas; leitura rápida agora usa POST /saidas/ler)
 const codigoCache = new Map(); 
@@ -1349,6 +1350,7 @@ async function registrar() {
   let k;                  // 🔹 necessário para revert no catch
   let trOtimista;         // 🔹 necessário para revert no catch
   let timeoutProcessando = null; // 🔹 limpa ao receber resposta; usado para botão "Tentar novamente"
+  let soUpgradeQr = false; // upgrade QR não apaga linha no catch
 
   try {
     const motoboyIdRaw = selEnt?.value?.trim() || "";
@@ -1376,6 +1378,8 @@ async function registrar() {
     }
 
     codigoFinal = cls.codigo;
+    const qrCompletoMl = !!(cls.qr_payload_raw && String(cls.qr_payload_raw).trim().startsWith("{") &&
+      (/sender_id/i.test(cls.qr_payload_raw) || /hash_code/i.test(cls.qr_payload_raw)));
 
     if (modoRemoverLeitura) {
       return await removerLeituraPorCodigoWeb(codigoFinal);
@@ -1385,7 +1389,11 @@ async function registrar() {
     k = keyFor(entregador, codigoFinal);
 
     // Bloqueio por Set de sessão (evita request quando código já foi lido — performance).
-    if (codigosLidosSessao.has(codigoFinal)) {
+    // QR completo do ML ainda segue uma vez: grava etiqueta sem somar de novo.
+    if (qrCompletoMl && qrUpgradeEnviado.has(codigoFinal)) {
+      return { ok:false, tipo:"debounce" };
+    }
+    if (!qrCompletoMl && codigosLidosSessao.has(codigoFinal)) {
       Sound.play("warn");
       showMsgIcon("alerta", `Já registrado • ${codigoFinal}`);
       if (inpCod) { inpCod.value = ""; inpCod.focus(); }
@@ -1393,7 +1401,7 @@ async function registrar() {
     }
 
     // DUPLICADO LOCAL (ent,cod) — redundância com rowsByKey. Se a linha ainda está "Processando…", permite retry (remove e reenvia).
-    if (rowsByKey.has(k)) {
+    if (!qrCompletoMl && rowsByKey.has(k)) {
       const trExistente = rowsByKey.get(k);
       const statusCell = trExistente?.querySelector(".st");
       const statusTexto = (statusCell?.textContent || "").trim();
@@ -1419,18 +1427,23 @@ async function registrar() {
     lockCode(codigoFinal);
     lockAtivo = true;
 
+    soUpgradeQr = qrCompletoMl && (codigosLidosSessao.has(codigoFinal) || rowsByKey.has(k));
+
     // UX otimista: mostra linha antes da resposta (como na coleta) — feedback imediato, reverte em erro
-    trOtimista = appendOrUpdateRow({
-      tsFmt: new Date().toLocaleString("pt-BR"),
-      entregador,
-      codigo: codigoFinal,
-      servico,
-      status: "Processando…",
-      duplicado: false
-    });
+    trOtimista = soUpgradeQr
+      ? rowsByKey.get(k) || null
+      : appendOrUpdateRow({
+          tsFmt: new Date().toLocaleString("pt-BR"),
+          entregador,
+          codigo: codigoFinal,
+          servico,
+          status: "Processando…",
+          duplicado: false
+        });
 
     const revertOtimista = () => {
       if (timeoutProcessando) { clearTimeout(timeoutProcessando); timeoutProcessando = null; }
+      if (soUpgradeQr) return;
       trOtimista?.remove();
       rowsByKey.delete(k);
       updateSummary();
@@ -1479,36 +1492,45 @@ async function registrar() {
       const apiRow = res.data || {};
       const novoServico = apiRow.servico ?? servico ?? "";
       const novoStatus = rotuloSituacaoSaida(apiRow.situacao_label || apiRow.status || "Saiu");
-      const totalSessaoAntes = Number(sessaoServidor.total) || 0;
-      const tinhaSessaoSincronizada = Boolean(sessaoServidor.id);
-      appendOrUpdateRow({
-        tsFmt: new Date().toLocaleString("pt-BR"),
-        entregador,
-        codigo: codigoFinal,
-        servico: novoServico,
-        status: novoStatus,
-        id_saida: apiRow.id_saida,
-        is_grande: !!apiRow.is_grande,
-        duplicado: false
-      });
-      codigosLidosSessao.add(codigoFinal);
-      aplicarSessaoServidor(apiRow);
-      const totalSessaoDepois = Number(apiRow.sessao_total ?? sessaoServidor.total) || 0;
-      // Otimismo só com baseline do dia + sessão já conhecida (evita releitura/corrida com GET).
-      const acrescentou =
-        fluxoConfirmacaoSessoes()
-          ? tinhaSessaoSincronizada && totalSessaoDepois > totalSessaoAntes
-          : totaisDiaMotoboy.carregado;
-      if (acrescentou && totaisDiaMotoboy.carregado) {
-        ajustarTotaisDiaMotoboy(novoServico, 1);
-      } else if (!totaisDiaMotoboy.carregado || (fluxoConfirmacaoSessoes() && !tinhaSessaoSincronizada)) {
-        try { void recuperarSessaoAbertaDoServidor(); } catch (_) {}
+      if (qrCompletoMl) qrUpgradeEnviado.add(codigoFinal);
+      if (!soUpgradeQr) {
+        const totalSessaoAntes = Number(sessaoServidor.total) || 0;
+        const tinhaSessaoSincronizada = Boolean(sessaoServidor.id);
+        appendOrUpdateRow({
+          tsFmt: new Date().toLocaleString("pt-BR"),
+          entregador,
+          codigo: codigoFinal,
+          servico: novoServico,
+          status: novoStatus,
+          id_saida: apiRow.id_saida,
+          is_grande: !!apiRow.is_grande,
+          duplicado: false
+        });
+        codigosLidosSessao.add(codigoFinal);
+        aplicarSessaoServidor(apiRow);
+        const totalSessaoDepois = Number(apiRow.sessao_total ?? sessaoServidor.total) || 0;
+        // Otimismo só com baseline do dia + sessão já conhecida (evita releitura/corrida com GET).
+        const acrescentou =
+          fluxoConfirmacaoSessoes()
+            ? tinhaSessaoSincronizada && totalSessaoDepois > totalSessaoAntes
+            : totaisDiaMotoboy.carregado;
+        if (acrescentou && totaisDiaMotoboy.carregado) {
+          ajustarTotaisDiaMotoboy(novoServico, 1);
+        } else if (!totaisDiaMotoboy.carregado || (fluxoConfirmacaoSessoes() && !tinhaSessaoSincronizada)) {
+          try { void recuperarSessaoAbertaDoServidor(); } catch (_) {}
+        }
+        updateSummary();
       }
-      updateSummary();
-      showMsgIcon("info", `Registrado ✓ ${codigoFinal}${novoServico ? " • " + novoServico : ""}`);
+      if (apiRow.qr_atualizado) {
+        showMsgIcon("info", `QR da etiqueta salvo ✓ ${codigoFinal}`);
+      } else if (apiRow.qr_alerta) {
+        showMsgIcon("alerta", apiRow.qr_alerta_mensagem || "Bipe de novo o QR do Mercado Livre para a etiqueta");
+      } else {
+        showMsgIcon("info", `Registrado ✓ ${codigoFinal}${novoServico ? " • " + novoServico : ""}`);
+      }
       Sound.play("ok");
       if (inpCod) { inpCod.value = ""; inpCod.focus(); }
-      return { ok:true, tipo:"ok", codigo: codigoFinal, backend_processing_ms };
+      return { ok:true, tipo: apiRow.qr_atualizado ? "qr_atualizado" : "ok", codigo: codigoFinal, backend_processing_ms };
     }
 
     if (res.status === 409 && res.code === "TROCA_ENTREGADOR") {
@@ -1766,8 +1788,8 @@ async function registrar() {
   } catch (err) {
     console.error("Erro registrar():", err);
     if (timeoutProcessando) { clearTimeout(timeoutProcessando); timeoutProcessando = null; }
-    // Revert da linha otimista se existir (ex.: throw antes da resposta, rede, timeout)
-    if (trOtimista) {
+    // Em upgrade de QR a linha já estava registrada — não apagar no erro de rede.
+    if (trOtimista && !soUpgradeQr) {
       trOtimista.remove();
       if (k !== undefined) rowsByKey.delete(k);
       updateSummary();
@@ -1944,7 +1966,7 @@ async function registrar() {
 
       if (result?.ok) {
         markScanned(codigo);
-        if (result?.tipo !== "removido") {
+        if (result?.tipo !== "removido" && result?.tipo !== "qr_atualizado") {
           totalLidos++;
           atualizarContador();
         }
