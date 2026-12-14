@@ -2049,15 +2049,60 @@ document.addEventListener("DOMContentLoaded", async () => {
     toast("Voltou ao dia de hoje.", true);
   });
 
-  async function recarregarSeletorBasesHoje() {
+  async function recarregarSeletorBasesHoje(opts) {
+    const expandStatus = opts && opts.expandStatus ? String(opts.expandStatus) : null;
+    const dia = dataOperacaoAtual() || hojeOperacaoLocal();
     try {
-      const situacao = await carregarSituacaoColetas(hojeOperacaoLocal());
+      const situacao = await carregarSituacaoColetas(dia);
       if (situacao && Array.isArray(situacao.itens)) {
         const basesRaw = (BASE_PICKER_STATE.list || []).map((i) => i.raw).filter(Boolean);
-        const list = basesParaSeletorColeta(basesRaw, situacao.itens, hojeOperacaoLocal());
-        if (list.length) montarSeletorBases(qs("#selBase"), list, { comGrupos: true, placeholder: "Selecione..." });
+        const list = basesParaSeletorColeta(basesRaw, situacao.itens, dia);
+        if (list.length) {
+          montarSeletorBases(qs("#selBase"), list, { comGrupos: true, placeholder: "Selecione..." });
+          if (expandStatus) {
+            BASE_PICKER_STATE.expanded[expandStatus] = true;
+            renderBasePickerPanel(qs("#selBase"));
+          }
+        }
       }
-    } catch (_) {}
+    } catch (err) {
+      console.warn("Falha ao recarregar situação das bases.", err);
+    }
+  }
+
+  function aplicarStatusBaseNoSeletor(nomeBase, status, totais) {
+    const alvo = String(nomeBase || "").trim();
+    if (!alvo) return;
+    const st = statusColetaNormalizado(status || "pendente");
+    const list = Array.isArray(BASE_PICKER_STATE.list) ? BASE_PICKER_STATE.list : [];
+    const next = list.map((item) => {
+      if (item.nome !== alvo) return item;
+      return {
+        ...item,
+        statusSeletor: st,
+        totais: totais
+          ? {
+              total: Number(totais.total) || 0,
+              shopee: Number(totais.shopee) || 0,
+              mercado_livre: Number(totais.mercado_livre) || 0,
+              avulso: Number(totais.avulso) || 0,
+            }
+          : item.totais,
+      };
+    });
+    if (!next.length) return;
+    const sel = qs("#selBase");
+    const valor = sel?.value || alvo;
+    BASE_PICKER_STATE.list = next;
+    BASE_PICKER_STATE.comGrupos = true;
+    BASE_PICKER_STATE.expanded = {
+      ...BASE_PICKER_STATE.expanded,
+      [st]: true,
+    };
+    syncSelectOptionsFromList(sel, next, "Selecione...");
+    if (sel && valor) sel.value = valor;
+    atualizarLabelPickerBase(sel);
+    renderBasePickerPanel(sel);
   }
 
   qs("#btnMarcarSemVolume")?.addEventListener("click", async (e) => {
@@ -2922,8 +2967,13 @@ if (duplicado) {
         };
         aplicarTotaisNaTela(TOTAIS_BASE_DIA);
       }
+      const statusBase = statusColetaNormalizado(data.status_base || "coletado");
+      // Otimista: move a base no seletor antes do GET /situacao.
+      if ((data.inseridos || 0) + (data.adotados || 0) > 0 || statusBase !== "pendente") {
+        aplicarStatusBaseNoSeletor(baseNome, statusBase, data.totais || TOTAIS_BASE_DIA);
+      }
       try {
-        await recarregarSeletorBasesHoje();
+        await recarregarSeletorBasesHoje({ expandStatus: statusBase });
       } catch (_) {}
       await atualizarResumoBaseSelecionada(BASE_ATUAL || baseNome);
       toast("Importação concluída.", true);
