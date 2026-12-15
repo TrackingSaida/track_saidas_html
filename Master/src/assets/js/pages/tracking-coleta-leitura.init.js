@@ -2971,6 +2971,52 @@ if (duplicado) {
     }
   }
 
+  function normalizarServicoImportacao(servico) {
+    const s = String(servico || "").trim().toLowerCase();
+    if (s.includes("shopee")) return "Shopee";
+    if (s.includes("mercado") || s.includes("flex") || s === "ml") return "Mercado Livre";
+    return "Avulso";
+  }
+
+  function aplicarItensImportadosNaSessao(baseNome, itens) {
+    const list = Array.isArray(itens) ? itens : [];
+    if (!list.length) return;
+    const idsVistos = new Set(
+      COLETAS.map((c) => Number(c.id_saida)).filter((id) => Number.isFinite(id) && id > 0)
+    );
+    const codigosVistos = new Set(COLETAS.map((c) => String(c.codigo || "").trim()).filter(Boolean));
+    for (const it of list) {
+      const id = Number(it?.id_saida);
+      const codigo = String(it?.codigo || "").trim();
+      const servico = normalizarServicoImportacao(it?.servico);
+      if (!codigo) continue;
+      if (Number.isFinite(id) && id > 0 && idsVistos.has(id)) continue;
+      if (codigosVistos.has(codigo)) {
+        const existente = COLETAS.find((c) => String(c.codigo || "").trim() === codigo);
+        if (existente) {
+          if (Number.isFinite(id) && id > 0) existente.id_saida = id;
+          existente.status = "enviado";
+          existente.servico = servico;
+          idsVistos.add(Number(existente.id_saida) || id);
+        }
+        continue;
+      }
+      COLETAS.push({
+        base: baseNome,
+        codigo,
+        servico,
+        status: "enviado",
+        tentativas: 0,
+        data: dataOperacaoAtual(),
+        id_saida: Number.isFinite(id) && id > 0 ? id : undefined,
+        is_grande: false,
+      });
+      if (Number.isFinite(id) && id > 0) idsVistos.add(id);
+      codigosVistos.add(codigo);
+    }
+    renderTabela();
+  }
+
   async function geocodeImportLotes(ids) {
     const block = qs("#import-coleta-geo-block");
     const progress = qs("#import-coleta-geo-progress");
@@ -3116,6 +3162,8 @@ if (duplicado) {
         };
         aplicarTotaisNaTela(TOTAIS_BASE_DIA);
       }
+      // Lista na sessão para permitir Remover leitura após o upload.
+      aplicarItensImportadosNaSessao(baseNome, data.itens_gravados);
       const statusBase = statusColetaNormalizado(
         data.status_base || (gravados > 0 ? "coletado" : "pendente")
       );
