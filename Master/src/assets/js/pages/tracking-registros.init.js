@@ -666,6 +666,7 @@ function augmentEntregadoresFromRows(rows){
     ausente: "Ocorrência",
     ausente_lote: "Ocorrência",
     cancelado: "Pedido cancelado",
+    devolucao: "Devolvido à base coletada",
     nova_tentativa: "Nova tentativa liberada",
     liberacao_ausencias: "Nova tentativa liberada pela operação",
     coleta: "Pacote coletado",
@@ -730,7 +731,8 @@ function augmentEntregadoresFromRows(rows){
     var key = normalizeEventoKey(evento);
     var fallback = String(acaoLabel || "").trim();
     // Remoção: API envia rótulo por fluxo (saída/entrada/coleta).
-    if (key === "leitura_removida" && fallback) return fallback;
+    // Devolução: API envia "Devolvido à {base coletada}".
+    if ((key === "leitura_removida" || key === "devolucao") && fallback) return fallback;
     var mapped = EVENTO_HISTORICO_LABELS[key];
     if (mapped) return mapped;
     if (fallback) return fallback;
@@ -745,6 +747,10 @@ function augmentEntregadoresFromRows(rows){
   function isEventoAusencia(evento) {
     var key = normalizeEventoKey(evento);
     return key === "ausente" || key === "ausente_lote";
+  }
+
+  function isEventoDevolucao(evento) {
+    return normalizeEventoKey(evento) === "devolucao";
   }
 
   function findLastHistoricoIndexByKeys(historico, matcher) {
@@ -1586,6 +1592,16 @@ function setupPagerEvents() {
     return String(evento || "legacy").toLowerCase() + ":" + String(tentativa || 1);
   }
 
+  /** Infere evento tipado pelo path da key (ex.: saida/1/devolucao/a.jpg). */
+  function inferEventoFromFotoKey(key) {
+    var k = String(key || "").toLowerCase();
+    if (k.indexOf("/devolucao/") !== -1) return "devolucao";
+    if (k.indexOf("/lancar_avulso/") !== -1) return "lancar_avulso";
+    if (k.indexOf("/entregue/") !== -1) return "entregue";
+    if (k.indexOf("/ausente/") !== -1) return "ausente";
+    return null;
+  }
+
   /**
    * Monta mapa evento:tentativa -> [{ url, globalIndex, createdAt, ... }].
    * fotosTipadas: [{ key, evento, tentativa, created_at }]; urlsByKey: { key: url }.
@@ -1602,7 +1618,9 @@ function setupPagerEvents() {
       if (!key) return;
       var url = urlsByKey[key];
       if (!url) return;
-      var ev = String((item && item.evento) || "legacy").toLowerCase();
+      // Path tipado manda sobre metadata (evita entregue com key …/devolucao/…).
+      var inferredEv = inferEventoFromFotoKey(key);
+      var ev = inferredEv || String((item && item.evento) || "legacy").toLowerCase() || "legacy";
       var tent = Number(item && item.tentativa) || 1;
       var gkey = grupoFotoKey(ev, tent);
       var globalIndex = Array.isArray(fotoKeysOrder) ? fotoKeysOrder.indexOf(key) : -1;
@@ -1670,9 +1688,13 @@ function setupPagerEvents() {
   function mapPhotosToEventIndexes(historico, groups, kind) {
     var eventIndexes = [];
     historico.forEach(function(item, i) {
-      if (kind === "ausente" ? isEventoAusencia(item.evento) : isEventoEntrega(item.evento)) {
-        eventIndexes.push(i);
-      }
+      var match =
+        kind === "ausente"
+          ? isEventoAusencia(item.evento)
+          : kind === "devolucao"
+            ? isEventoDevolucao(item.evento)
+            : isEventoEntrega(item.evento);
+      if (match) eventIndexes.push(i);
     });
     var map = {};
     if (!eventIndexes.length) return map;
@@ -1698,6 +1720,7 @@ function setupPagerEvents() {
   function buildEventPhotoMaps(historico, groups) {
     var ausenciaMap = mapPhotosToEventIndexes(historico, groups, "ausente");
     var entregaMap = mapPhotosToEventIndexes(historico, groups, "entregue");
+    var devolucaoMap = mapPhotosToEventIndexes(historico, groups, "devolucao");
     var avulsoMap = {};
     var avulsoIndexes = [];
     historico.forEach(function(item, i) {
@@ -1719,6 +1742,15 @@ function setupPagerEvents() {
     var legacy = groups[grupoFotoKey("legacy", 1)] || [];
     if (legacy.length) {
       legacy.forEach(function(photo) {
+        var inferred = inferEventoFromFotoKey(photo && photo.key);
+        if (inferred === "devolucao") {
+          var lastDev = findLastHistoricoIndexByKeys(historico, isEventoDevolucao);
+          if (lastDev >= 0) {
+            if (!devolucaoMap[lastDev]) devolucaoMap[lastDev] = [];
+            devolucaoMap[lastDev].push(photo);
+          }
+          return;
+        }
         var lastEntrega = findLastHistoricoIndexByKeys(historico, isEventoEntrega);
         var lastAusencia = findLastHistoricoIndexByKeys(historico, isEventoAusencia);
         var lastAvulso = findLastHistoricoIndexByKeys(historico, isEventoOrigemAvulso);
@@ -1748,14 +1780,28 @@ function setupPagerEvents() {
         }
       });
     }
-    return { ausenciaMap: ausenciaMap, entregaMap: entregaMap, avulsoMap: avulsoMap };
+    return {
+      ausenciaMap: ausenciaMap,
+      entregaMap: entregaMap,
+      avulsoMap: avulsoMap,
+      devolucaoMap: devolucaoMap,
+    };
   }
 
   /** Índice global da 1ª foto do último evento com comprovante (para export/share). */
   function indexExportUltimoEvento(historico, groups) {
     var maps = buildEventPhotoMaps(historico, groups);
+    // Devolução tem prioridade: pacote cancelado ainda deve exportar o comprovante dela.
+    for (var d = historico.length - 1; d >= 0; d--) {
+      var fotosDev = maps.devolucaoMap[d] || [];
+      if (fotosDev.length) return fotosDev[0].globalIndex;
+    }
     for (var i = historico.length - 1; i >= 0; i--) {
-      var fotos = maps.entregaMap[i] || maps.ausenciaMap[i] || maps.avulsoMap[i] || [];
+      var fotos =
+        maps.entregaMap[i] ||
+        maps.ausenciaMap[i] ||
+        maps.avulsoMap[i] ||
+        [];
       if (fotos.length) return fotos[0].globalIndex;
     }
     return 0;
@@ -1797,6 +1843,7 @@ function setupPagerEvents() {
       var eventPhotos = [];
       if (isEventoAusencia(item.evento)) eventPhotos = maps.ausenciaMap[index] || [];
       else if (isEventoEntrega(item.evento)) eventPhotos = maps.entregaMap[index] || [];
+      else if (isEventoDevolucao(item.evento)) eventPhotos = maps.devolucaoMap[index] || [];
       else if (isEventoOrigemAvulso(item.evento)) eventPhotos = maps.avulsoMap[index] || [];
 
       var extrasHtml = "";
@@ -1811,11 +1858,24 @@ function setupPagerEvents() {
         if (motivoEvento) extrasHtml += "<div>Motivo: " + escapeHtml(motivoEvento) + "</div>";
         if (obsEvento) extrasHtml += "<div>Observação: " + escapeHtml(obsEvento) + "</div>";
         extrasHtml += "</div>";
+      } else if (isEventoDevolucao(item.evento)) {
+        var recebidoPor = String(item.recebido_por || "").trim();
+        var obsDevolucao = String(item.observacao_ocorrencia || "").trim();
+        if (recebidoPor || obsDevolucao) {
+          extrasHtml += "<div class=\"timeline-extras\">";
+          if (recebidoPor) extrasHtml += "<div>Recebido por: " + escapeHtml(recebidoPor) + "</div>";
+          if (obsDevolucao) extrasHtml += "<div>Observação: " + escapeHtml(obsDevolucao) + "</div>";
+          extrasHtml += "</div>";
+        }
       }
 
       var thumbHtml = "";
       if (eventPhotos.length) {
-        var fotoLabel = isEventoAusencia(item.evento) ? "Foto da ocorrência" : "Foto da entrega";
+        var fotoLabel = isEventoAusencia(item.evento)
+          ? "Foto da ocorrência"
+          : isEventoDevolucao(item.evento)
+            ? "Foto da devolução"
+            : "Foto da entrega";
         thumbHtml = "<div class=\"timeline-thumbs d-flex flex-wrap gap-2 mt-1\">" +
           eventPhotos.map(function(photo, photoIndex) {
             return "<button type=\"button\" class=\"timeline-thumb-btn border-0 p-0 bg-transparent\" data-photo-index=\"" +
@@ -3115,13 +3175,11 @@ function setupPagerEvents() {
             var tid409 = r.transferencia_id || r.data?.detail?.transferencia_id;
             if (code409 === "TRANSFERENCIA_AGUARDANDO_ACEITE") {
               var msg409 =
-                r.error ||
-                r.data?.detail?.message ||
-                "A transferência aguarda o aceite do entregador atual.";
+                "Transferência entre motoboys: aguarda o aceite do entregador de origem. Operação (admin/root/operador) assume na hora, sem este passo.";
               if (window.Swal && tid409) {
                 return Swal.fire({
                   icon: "info",
-                  title: "Aguardando aceite",
+                  title: "Aguardando aceite (motoboy)",
                   text: msg409,
                   showCancelButton: true,
                   confirmButtonText: "Entendi",

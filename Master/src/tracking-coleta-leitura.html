@@ -16,9 +16,19 @@
         text-align: left;
       }
       .base-picker-toggle-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        min-width: 0;
+        overflow: hidden;
+      }
+      .base-picker-toggle-name {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .base-picker-toggle-status {
+        flex-shrink: 0;
       }
       .base-picker-panel {
         position: absolute;
@@ -118,6 +128,39 @@
         font-size: 0.875rem;
         color: var(--vz-secondary-color, #878a99);
       }
+      .import-preview-card {
+        min-height: 4.5rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.35rem;
+      }
+      .import-preview-card-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.82rem;
+        font-weight: 700;
+        line-height: 1.2;
+      }
+      .import-preview-card-logo {
+        height: 22px;
+        width: auto;
+        max-width: 72px;
+        object-fit: contain;
+        flex-shrink: 0;
+      }
+      .import-preview-card-value {
+        font-size: 1.5rem;
+        font-weight: 800;
+        line-height: 1.1;
+      }
+      .import-preview-card-meta {
+        min-height: 3.25rem;
+      }
+      .import-preview-card-meta .import-preview-card-value {
+        font-size: 1.2rem;
+      }
     </style>
   </head>
 
@@ -181,7 +224,10 @@
                         aria-expanded="false"
                         aria-controls="basePickerPanel"
                       >
-                        <span class="base-picker-toggle-label" id="basePickerToggleLabel">Selecione...</span>
+                        <span class="base-picker-toggle-label" id="basePickerToggleLabel">
+                          <span class="base-picker-toggle-name" id="basePickerToggleName">Selecione...</span>
+                          <span class="base-picker-toggle-status d-none" id="basePickerToggleStatus"></span>
+                        </span>
                         <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
                       </button>
                       <div id="basePickerPanel" class="base-picker-panel d-none" role="listbox" hidden></div>
@@ -211,6 +257,9 @@
                     <button id="btnLancarAvulso" type="button" class="btn btn-outline-primary flex-fill">
                       <i class="ri-add-circle-line"></i> Lançar Avulso
                     </button>
+                    <button id="btnImportarColeta" type="button" class="btn btn-outline-secondary flex-fill" title="Importar pacotes lidos em outro sistema (CSV ou Excel)">
+                      <i class="ri-upload-2-line"></i> Importar arquivo
+                    </button>
                     <button id="btnMarcarSemVolume" type="button" class="btn btn-outline-secondary flex-fill d-none">
                       <i class="ri-inbox-unarchive-line"></i> Marcar sem volume
                     </button>
@@ -231,8 +280,8 @@
             <div id="modo-padrao">
             <div class="card">
               <div class="card-header d-flex justify-content-between align-items-center">
-                <h5 class="mb-0">Resumo das Leituras Atuais</h5>
-                <small class="text-muted">Exibindo até <strong>150</strong> itens</small>
+                <h5 class="mb-0">Resumo do dia</h5>
+                <small class="text-muted">Total coletado nesta base + o que acabou de ser lido</small>
               </div>
               <div class="card-body">
   <div class="row g-3 mb-3">
@@ -297,8 +346,9 @@
                   <p id="monitor-cliente" class="modo-monitor-cliente-valor text-primary mb-0">—</p>
                 </div>
                 <div class="text-center">
-                  <p class="text-muted text-uppercase modo-monitor-section-label mb-2">Total de leituras</p>
+                  <p class="text-muted text-uppercase modo-monitor-section-label mb-2">Total do dia</p>
                   <p id="monitor-total" class="modo-monitor-total-num text-primary mb-0">0</p>
+                  <p id="monitor-sessao-total" class="text-muted small mb-0 mt-1">Nesta leitura: 0</p>
                 </div>
                 <div class="row g-3 g-md-4 w-100 justify-content-center" style="max-width: min(1000px, 100%);">
                   <div class="col-4">
@@ -340,7 +390,143 @@
     @@include("partials/vendor-scripts.html")
     @@include("partials/scan-overlay.html")
 
-<script src="assets/js/pages/tracking-coleta-leitura.init.js?v=4"></script>
+    <!-- Modal: Importar coletas (CSV/Excel) -->
+    <div class="modal fade" id="modalImportColeta" tabindex="-1" aria-labelledby="importColetaLabel" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header">
+            <h5 class="modal-title" id="importColetaLabel">Importar arquivo de coleta</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+          </div>
+          <div class="modal-body">
+            <div id="import-coleta-step-file">
+              <p class="text-muted mb-2">
+                Importe pacotes já lidos em LogManager, Traken ou outro sistema.
+                Use as colunas <strong>Pacote</strong>, <strong>Endereço</strong> e <strong>Cliente</strong>.
+              </p>
+              <p class="small text-muted mb-3" id="import-coleta-base-label">Base: —</p>
+              <div class="mb-3">
+                <label for="importColetaFile" class="form-label">Arquivo .csv ou .xlsx</label>
+                <input type="file" class="form-control" id="importColetaFile" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+              </div>
+              <div id="import-coleta-loading" class="d-none text-center py-3">
+                <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
+                <p class="mt-2 mb-0 text-muted" id="import-coleta-loading-txt">Analisando arquivo…</p>
+              </div>
+            </div>
+
+            <div id="import-coleta-step-preview" class="d-none">
+              <div id="import-coleta-preview-resumo" class="mb-3">
+                <div class="row g-2 mb-2">
+                  <div class="col-6 col-md-3">
+                    <div class="p-3 rounded card-shopee import-preview-card">
+                      <span class="import-preview-card-label">
+                        <img class="import-preview-card-logo" src="assets/images/canais/shopee.png" alt="" width="72" height="22">
+                        Shopee
+                      </span>
+                      <div class="import-preview-card-value" id="imp-col-shopee">0</div>
+                    </div>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <div class="p-3 rounded card-ml import-preview-card">
+                      <span class="import-preview-card-label">
+                        <img class="import-preview-card-logo" src="assets/images/canais/mercado-livre.png" alt="" width="72" height="22">
+                        Flex
+                      </span>
+                      <div class="import-preview-card-value" id="imp-col-flex">0</div>
+                    </div>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <div class="p-3 rounded card-avulso import-preview-card">
+                      <span class="import-preview-card-label">Avulso</span>
+                      <div class="import-preview-card-value" id="imp-col-avulso">0</div>
+                    </div>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <div class="p-3 rounded card-total import-preview-card">
+                      <span class="import-preview-card-label">Total</span>
+                      <div class="import-preview-card-value" id="imp-col-total">0</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="row g-2">
+                  <div class="col-6">
+                    <div class="p-3 rounded bg-body-secondary import-preview-card import-preview-card-meta">
+                      <span class="import-preview-card-label text-muted">Já existiam</span>
+                      <div class="import-preview-card-value text-body" id="imp-col-pular">0</div>
+                    </div>
+                  </div>
+                  <div class="col-6">
+                    <div class="p-3 rounded bg-danger-subtle import-preview-card import-preview-card-meta">
+                      <span class="import-preview-card-label text-danger">Erros</span>
+                      <div class="import-preview-card-value text-danger" id="imp-col-erro">0</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p class="small text-muted mb-2">
+                Endereços completos: <strong id="imp-col-end-ok">0</strong> ·
+                incompletos: <strong id="imp-col-end-parcial">0</strong>
+              </p>
+              <div class="table-responsive" style="max-height: 320px;">
+                <table class="table table-sm table-hover align-middle mb-0">
+                  <thead class="table-light sticky-top">
+                    <tr>
+                      <th>Linha</th>
+                      <th>Pacote</th>
+                      <th>Serviço</th>
+                      <th>Ação</th>
+                      <th>Detalhe</th>
+                    </tr>
+                  </thead>
+                  <tbody id="import-coleta-preview-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div id="import-coleta-step-result" class="d-none">
+              <div id="import-coleta-result-success" class="mb-3">
+                <h6 class="mb-2 text-success" id="import-coleta-result-title">Importação concluída</h6>
+                <p class="mb-2" id="import-coleta-result-msg">Pacotes gravados.</p>
+                <p class="mb-2 d-none" id="import-coleta-result-status-wrap">
+                  <span class="badge-coleta-status badge-coleta-coletada" id="import-coleta-result-status">Base agora: Coletada</span>
+                </p>
+                <p class="small text-muted mb-0" id="import-coleta-result-totais"></p>
+                <p class="small text-muted mt-2 mb-0">
+                  Importados: <strong id="imp-col-res-ins">0</strong>
+                  · Adotados: <strong id="imp-col-res-ado">0</strong>
+                  · Pulados: <strong id="imp-col-res-pul">0</strong>
+                </p>
+              </div>
+              <div id="import-coleta-geo-block" class="d-none border-top pt-3">
+                <p class="small text-muted mb-2" id="import-coleta-geo-help">
+                  Localizando endereços no mapa (opcional). Pode fechar — isso não desfaz a importação.
+                </p>
+                <div id="import-coleta-geo-progress" class="d-none mb-2">
+                  <p class="small mb-1">Localizando no mapa… <span id="imp-col-geo-txt">0/0</span></p>
+                  <div class="progress" style="height: 8px;">
+                    <div id="imp-col-geo-bar" class="progress-bar" role="progressbar" style="width: 0%" aria-valuemin="0" aria-valuemax="100"></div>
+                  </div>
+                </div>
+                <p class="small mb-0 d-none" id="import-coleta-geo-done"></p>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                  <span class="badge bg-success-subtle text-success">Com mapa: <strong id="imp-col-res-geo">0</strong></span>
+                  <span class="badge bg-warning-subtle text-warning">Sem pin: <strong id="imp-col-res-geofail">0</strong></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light" data-bs-dismiss="modal" id="btnImportColetaFechar">Fechar</button>
+            <button type="button" class="btn btn-soft-secondary d-none" id="btnImportColetaVoltar">Voltar</button>
+            <button type="button" class="btn btn-primary" id="btnImportColetaAnalisar">Analisar arquivo</button>
+            <button type="button" class="btn btn-success d-none" id="btnImportColetaConfirmar">Confirmar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=11"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>

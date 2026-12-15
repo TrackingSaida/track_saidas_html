@@ -40,6 +40,13 @@
   }
 
   const sessaoServidor = { id: null, status: null, total: 0, versao: null, carregando: false, erro: "" };
+  const totaisDiaMotoboy = {
+    total: 0,
+    shopee: 0,
+    ml: 0,
+    avulso: 0,
+    carregado: false,
+  };
   let finalizandoLeitura = false;
 
   function fluxoConfirmacaoSessoes() {
@@ -55,6 +62,43 @@
     const mes = String(agora.getMonth() + 1).padStart(2, "0");
     const dia = String(agora.getDate()).padStart(2, "0");
     return `${agora.getFullYear()}-${mes}-${dia}`;
+  }
+
+  function limparTotaisDiaMotoboy() {
+    totaisDiaMotoboy.total = 0;
+    totaisDiaMotoboy.shopee = 0;
+    totaisDiaMotoboy.ml = 0;
+    totaisDiaMotoboy.avulso = 0;
+    totaisDiaMotoboy.carregado = false;
+  }
+
+  function aplicarTotaisDiaMotoboy(data) {
+    totaisDiaMotoboy.total = Number(data?.total_dia) || 0;
+    totaisDiaMotoboy.shopee = Number(data?.shopee_dia) || 0;
+    totaisDiaMotoboy.ml = Number(data?.ml_dia) || 0;
+    totaisDiaMotoboy.avulso = Number(data?.avulso_dia) || 0;
+    totaisDiaMotoboy.carregado = true;
+  }
+
+  function bucketServicoSaida(servico) {
+    const s = String(servico || "").trim().toLowerCase();
+    if (s === "shopee") return "shopee";
+    if (s === "mercado livre" || s === "mercado_livre" || s === "ml" || s === "mercadolivre") {
+      return "ml";
+    }
+    return "avulso";
+  }
+
+  function ajustarTotaisDiaMotoboy(servico, delta) {
+    if (!totaisDiaMotoboy.carregado || !delta) return;
+    const bucket = bucketServicoSaida(servico);
+    totaisDiaMotoboy[bucket] = Math.max(0, (Number(totaisDiaMotoboy[bucket]) || 0) + delta);
+    totaisDiaMotoboy.total = Math.max(
+      0,
+      (Number(totaisDiaMotoboy.shopee) || 0) +
+        (Number(totaisDiaMotoboy.ml) || 0) +
+        (Number(totaisDiaMotoboy.avulso) || 0)
+    );
   }
 
   function pintarSessaoAberta() {
@@ -115,30 +159,43 @@
   }
 
   async function recuperarSessaoAbertaDoServidor() {
-    if (!fluxoConfirmacaoSessoes() || !window.TrackAPI?.recuperarSessaoSaidaAberta) {
+    if (!window.TrackAPI?.recuperarSessaoSaidaAberta) {
       limparSessaoServidor();
+      limparTotaisDiaMotoboy();
+      updateSummary();
       return false;
     }
     const motoboyId = parseInt(selEnt?.value || "", 10);
     if (!motoboyId) {
       limparSessaoServidor();
+      limparTotaisDiaMotoboy();
+      updateSummary();
       return false;
     }
-    sessaoServidor.carregando = true;
-    sessaoServidor.erro = "";
-    pintarSessaoAberta();
+    const fluxo = fluxoConfirmacaoSessoes();
+    if (fluxo) {
+      sessaoServidor.carregando = true;
+      sessaoServidor.erro = "";
+      pintarSessaoAberta();
+    }
     const res = await window.TrackAPI.recuperarSessaoSaidaAberta(motoboyId);
     sessaoServidor.carregando = false;
     if (res?.status === 0) {
-      sessaoServidor.erro = "Sem conexão para recuperar a leitura em aberto.";
-      pintarSessaoAberta();
+      if (fluxo) {
+        sessaoServidor.erro = "Sem conexão para recuperar a leitura em aberto.";
+        pintarSessaoAberta();
+      }
       return false;
     }
     if (!res?.ok) {
-      sessaoServidor.erro = res?.error || "Não foi possível recuperar a leitura em aberto.";
-      pintarSessaoAberta();
+      if (fluxo) {
+        sessaoServidor.erro = res?.error || "Não foi possível recuperar a leitura em aberto.";
+        pintarSessaoAberta();
+      }
       return false;
     }
+    aplicarTotaisDiaMotoboy(res.data || {});
+    updateSummary();
     if (!res.data?.fluxo_confirmacao_ativo || !res.data?.sessao_id || res.data?.sessao_status !== "ABERTA") {
       limparSessaoServidor();
       return false;
@@ -243,35 +300,7 @@ try {
   if (localStorage.getItem("leiturasModoMonitor") === "1") modoMonitor = true;
 } catch (_) {}
 
-function updateSummary() {
-  if (!sumShopeeEl || !sumMercadoEl || !sumAvulsoEl || !sumTotalEl) return;
-
-  let shopee = 0, mercado = 0, avulso = 0, total = 0;
-
-  for (const tr of rowsByKey.values()) {
-    const srvCell = tr.querySelector('.srv');
-    const statusCell = tr.querySelector('.st'); // garante captura do status, se existir
-    const servico = (srvCell?.textContent || '').trim().toLowerCase();
-    const status  = (statusCell?.textContent || '').trim().toLowerCase();
-
-    // Ignora linhas sem serviço ou com status duplicado
-    if (!servico || status === 'duplicado') continue;
-
-    total++;
-    if (servico === 'shopee') shopee++;
-    else if (servico === 'mercado livre') mercado++;
-    else if (servico === 'mercado_livre' || servico === 'mercadolivre') mercado++;
-    else if (servico === 'avulso') avulso++;
-  }
-
-  sumShopeeEl.textContent  = shopee;
-  sumMercadoEl.textContent = mercado;
-  sumAvulsoEl.textContent  = avulso;
-  sumTotalEl.textContent   = total;
-  atualizarVistaMonitorLeituras();
-}
-
-function atualizarVistaMonitorLeituras() {
+function contarTotaisSessaoAtual() {
   let shopee = 0, mercado = 0, avulso = 0, total = 0;
   for (const tr of rowsByKey.values()) {
     const srvCell = tr.querySelector('.srv');
@@ -284,11 +313,47 @@ function atualizarVistaMonitorLeituras() {
     else if (servico === 'mercado livre' || servico === 'mercado_livre' || servico === 'mercadolivre') mercado++;
     else if (servico === 'avulso') avulso++;
   }
+  return { shopee, mercado, avulso, total };
+}
+
+function updateSummary() {
+  if (!sumShopeeEl || !sumMercadoEl || !sumAvulsoEl || !sumTotalEl) return;
+
+  let shopee = 0, mercado = 0, avulso = 0, total = 0;
+  if (totaisDiaMotoboy.carregado) {
+    shopee = Number(totaisDiaMotoboy.shopee) || 0;
+    mercado = Number(totaisDiaMotoboy.ml) || 0;
+    avulso = Number(totaisDiaMotoboy.avulso) || 0;
+    total = Number(totaisDiaMotoboy.total) || 0;
+  } else {
+    const sessao = contarTotaisSessaoAtual();
+    shopee = sessao.shopee;
+    mercado = sessao.mercado;
+    avulso = sessao.avulso;
+    total = sessao.total;
+  }
+
+  sumShopeeEl.textContent  = shopee;
+  sumMercadoEl.textContent = mercado;
+  sumAvulsoEl.textContent  = avulso;
+  sumTotalEl.textContent   = total;
+  atualizarVistaMonitorLeituras();
+}
+
+function atualizarVistaMonitorLeituras() {
+  const sessao = contarTotaisSessaoAtual();
+  const shopee = totaisDiaMotoboy.carregado ? (Number(totaisDiaMotoboy.shopee) || 0) : sessao.shopee;
+  const mercado = totaisDiaMotoboy.carregado ? (Number(totaisDiaMotoboy.ml) || 0) : sessao.mercado;
+  const avulso = totaisDiaMotoboy.carregado ? (Number(totaisDiaMotoboy.avulso) || 0) : sessao.avulso;
+  const total = totaisDiaMotoboy.carregado ? (Number(totaisDiaMotoboy.total) || 0) : sessao.total;
   const el = (id) => document.getElementById(id);
   if (el("monitor-total")) el("monitor-total").textContent = total;
   if (el("monitor-shopee")) el("monitor-shopee").textContent = shopee;
   if (el("monitor-ml")) el("monitor-ml").textContent = mercado;
   if (el("monitor-avulso")) el("monitor-avulso").textContent = avulso;
+  if (el("monitor-sessao-total")) {
+    el("monitor-sessao-total").textContent = `Nesta leitura: ${sessao.total}`;
+  }
   const entVal = selEnt?.value?.trim();
   const entNome = entVal ? (selEnt?.options[selEnt?.selectedIndex]?.text?.trim() || entregadoresMap.get(entVal) || "") : "";
   if (el("monitor-entregador")) el("monitor-entregador").textContent = entNome || "—";
@@ -352,6 +417,7 @@ function alternarModoLeituras() {
 // Set de códigos já lidos na sessão — bloqueia duplicidade antes de qualquer request.
 // Performance: evita round-trip de rede quando o mesmo código é lido de novo (como COLETAS na coleta).
 const codigosLidosSessao = new Set();
+const qrUpgradeEnviado = new Set();
 
 // cache simples por sessão (usado em outras telas; leitura rápida agora usa POST /saidas/ler)
 const codigoCache = new Map(); 
@@ -546,11 +612,15 @@ function showMsgIcon(tipo, texto) {
   function normalizeShopeeCodigo(raw, allDigits) {
     const text = toAsciiDigits(String(raw || "")).toUpperCase().trim();
     if (isCodigoShopee(text)) return text;
-    const sh = text.match(/(?:^|[^A-Z0-9])(BR(?:\d{13}|\d{12}[A-Z]))(?=$|[^A-Z0-9])/i);
+    const sh = text.match(/(BR(?:\d{13}|\d{12}[A-Z]))/i);
     if (sh) return sh[1].toUpperCase();
-    const digits = String(allDigits || text.replace(/\D+/g, ""));
-    if ((digits.length === 12 || digits.length === 13) && /^\d+$/.test(digits)) {
-      const candidate = "BR" + digits;
+    // Só inventa BR quando o texto inteiro é numérico. Não raspar LM/LOG/Magalu.
+    if (/^\d+$/.test(text) && (text.length === 12 || text.length === 13)) {
+      const candidate = "BR" + text;
+      if (isCodigoShopee(candidate)) return candidate;
+    }
+    if (/^\d{12}[A-Z]$/.test(text)) {
+      const candidate = "BR" + text;
       if (isCodigoShopee(candidate)) return candidate;
     }
     return null;
@@ -565,7 +635,9 @@ function showMsgIcon(tipo, texto) {
   }
 
   function isTelefoneBrasil(raw, allDigits) {
-    let digits = String(allDigits != null ? allDigits : toAsciiDigits(String(raw || "")).replace(/\D+/g, ""));
+    const text = toAsciiDigits(String(raw || "")).toUpperCase().trim();
+    if (!text || /[A-Z]/.test(text)) return null;
+    let digits = String(allDigits != null ? allDigits : text.replace(/\D+/g, ""));
     if (!digits) return null;
     if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
       digits = digits.slice(2);
@@ -581,13 +653,21 @@ function showMsgIcon(tipo, texto) {
     return digits;
   }
 
+  function extractMlCodigo(raw) {
+    const text = toAsciiDigits(String(raw || "")).toUpperCase().trim();
+    if (!text || /[A-Z]/.test(text)) return null;
+    const digits = text.replace(/\D+/g, "");
+    const mlRun = digits.match(/4[5-9]\d{9,}/);
+    return mlRun ? mlRun[0].slice(0, 11) : null;
+  }
+
   function classifyCodigoText(codigoRaw) {
     const raw = toAsciiDigits(String(codigoRaw || "")).toUpperCase().trim();
     const allDigits = raw.replace(/\D+/g, "");
     const shopee = normalizeShopeeCodigo(raw, allDigits);
     if (shopee) return { ok: true, servico: "Shopee", codigo: shopee };
-    const mlRun = allDigits.match(/4[5-9]\d{9,}/);
-    if (mlRun) return { ok: true, servico: "Mercado Livre", codigo: mlRun[0].slice(0, 11) };
+    const ml = extractMlCodigo(raw);
+    if (ml) return { ok: true, servico: "Mercado Livre", codigo: ml };
     if (isAvulsoGerado(raw)) return { ok: true, servico: "Avulso", codigo: raw.trim().toUpperCase() };
     if (isCodigoRte(raw)) return { ok: true, servico: "Avulso", codigo: raw.trim().toUpperCase() };
     const phone = isTelefoneBrasil(raw, allDigits);
@@ -637,9 +717,18 @@ function classifyCodigo(rawInput){
     return { ok:true, servico:"Shopee", codigo: shopee };
   }
 
-  const mlRun = allDigits.match(/4[5-9]\d{9,}/);
-  if (mlRun) {
-    return { ok:true, servico:"Mercado Livre", codigo: mlRun[0].slice(0, 11), qr_payload_raw: rawInputStr };
+  const grouper = raw.match(/EXTERNAL_GROUPER_CODE\^Ç\^(\d+)\^/);
+  if (grouper) {
+    const mlGrouper = extractMlCodigo(grouper[1]);
+    if (mlGrouper) {
+      return { ok:true, servico:"Mercado Livre", codigo: mlGrouper, qr_payload_raw: rawInputStr };
+    }
+    return { ok:false, motivo:"Padrão não configurado" };
+  }
+
+  const ml = extractMlCodigo(raw);
+  if (ml) {
+    return { ok:true, servico:"Mercado Livre", codigo: ml, qr_payload_raw: rawInputStr };
   }
 
   if (isAvulsoGerado(raw)) {
@@ -718,14 +807,27 @@ async function removerLeituraPorCodigoWeb(codigo) {
     codigosLidosSessao.delete(codigoRemovido.toUpperCase());
   }
   const idRemovido = resp.data?.id_saida;
+  let servicoRemovido = "";
   if (idRemovido && tbLast) {
     const tr = tbLast.querySelector(`tr[data-id-saida="${idRemovido}"]`);
     if (tr) {
+      servicoRemovido = (tr.querySelector(".srv")?.textContent || "").trim();
       rowsByKey.delete(tr.dataset.key);
       tr.remove();
     }
   }
+  if (!servicoRemovido && codigoRemovido && tbLast) {
+    const trCod = Array.from(tbLast.querySelectorAll("tr")).find(
+      (tr) => (tr.querySelector(".cod")?.textContent || "").trim() === codigoRemovido
+    );
+    if (trCod) {
+      servicoRemovido = (trCod.querySelector(".srv")?.textContent || "").trim();
+      rowsByKey.delete(trCod.dataset.key);
+      trCod.remove();
+    }
+  }
   if (inpCod) { inpCod.value = ""; inpCod.focus(); }
+  if (servicoRemovido) ajustarTotaisDiaMotoboy(servicoRemovido, -1);
   updateSummary();
   showMsgIcon("info", "Removido · " + codigoRemovido);
   Sound.play("ok");
@@ -777,6 +879,7 @@ async function removerSaida(id, tr) {
       throw new Error(resp.error || resp.data?.detail?.message || "Falha ao remover");
     }
 
+    const servicoLinha = (tr?.querySelector(".srv")?.textContent || "").trim();
     tr.remove();
     rowsByKey.delete(tr.dataset.key);
 
@@ -785,6 +888,7 @@ async function removerSaida(id, tr) {
       codigosLidosSessao.delete(codigoLinha);
     }
 
+    if (servicoLinha) ajustarTotaisDiaMotoboy(servicoLinha, -1);
     updateSummary();
     showMsgIcon("info", "Leitura removida.");
     Sound.play("ok");
@@ -1246,6 +1350,7 @@ async function registrar() {
   let k;                  // 🔹 necessário para revert no catch
   let trOtimista;         // 🔹 necessário para revert no catch
   let timeoutProcessando = null; // 🔹 limpa ao receber resposta; usado para botão "Tentar novamente"
+  let soUpgradeQr = false; // upgrade QR não apaga linha no catch
 
   try {
     const motoboyIdRaw = selEnt?.value?.trim() || "";
@@ -1273,6 +1378,8 @@ async function registrar() {
     }
 
     codigoFinal = cls.codigo;
+    const qrCompletoMl = !!(cls.qr_payload_raw && String(cls.qr_payload_raw).trim().startsWith("{") &&
+      (/sender_id/i.test(cls.qr_payload_raw) || /hash_code/i.test(cls.qr_payload_raw)));
 
     if (modoRemoverLeitura) {
       return await removerLeituraPorCodigoWeb(codigoFinal);
@@ -1282,7 +1389,11 @@ async function registrar() {
     k = keyFor(entregador, codigoFinal);
 
     // Bloqueio por Set de sessão (evita request quando código já foi lido — performance).
-    if (codigosLidosSessao.has(codigoFinal)) {
+    // QR completo do ML ainda segue uma vez: grava etiqueta sem somar de novo.
+    if (qrCompletoMl && qrUpgradeEnviado.has(codigoFinal)) {
+      return { ok:false, tipo:"debounce" };
+    }
+    if (!qrCompletoMl && codigosLidosSessao.has(codigoFinal)) {
       Sound.play("warn");
       showMsgIcon("alerta", `Já registrado • ${codigoFinal}`);
       if (inpCod) { inpCod.value = ""; inpCod.focus(); }
@@ -1290,7 +1401,7 @@ async function registrar() {
     }
 
     // DUPLICADO LOCAL (ent,cod) — redundância com rowsByKey. Se a linha ainda está "Processando…", permite retry (remove e reenvia).
-    if (rowsByKey.has(k)) {
+    if (!qrCompletoMl && rowsByKey.has(k)) {
       const trExistente = rowsByKey.get(k);
       const statusCell = trExistente?.querySelector(".st");
       const statusTexto = (statusCell?.textContent || "").trim();
@@ -1316,18 +1427,23 @@ async function registrar() {
     lockCode(codigoFinal);
     lockAtivo = true;
 
+    soUpgradeQr = qrCompletoMl && (codigosLidosSessao.has(codigoFinal) || rowsByKey.has(k));
+
     // UX otimista: mostra linha antes da resposta (como na coleta) — feedback imediato, reverte em erro
-    trOtimista = appendOrUpdateRow({
-      tsFmt: new Date().toLocaleString("pt-BR"),
-      entregador,
-      codigo: codigoFinal,
-      servico,
-      status: "Processando…",
-      duplicado: false
-    });
+    trOtimista = soUpgradeQr
+      ? rowsByKey.get(k) || null
+      : appendOrUpdateRow({
+          tsFmt: new Date().toLocaleString("pt-BR"),
+          entregador,
+          codigo: codigoFinal,
+          servico,
+          status: "Processando…",
+          duplicado: false
+        });
 
     const revertOtimista = () => {
       if (timeoutProcessando) { clearTimeout(timeoutProcessando); timeoutProcessando = null; }
+      if (soUpgradeQr) return;
       trOtimista?.remove();
       rowsByKey.delete(k);
       updateSummary();
@@ -1376,23 +1492,45 @@ async function registrar() {
       const apiRow = res.data || {};
       const novoServico = apiRow.servico ?? servico ?? "";
       const novoStatus = rotuloSituacaoSaida(apiRow.situacao_label || apiRow.status || "Saiu");
-      appendOrUpdateRow({
-        tsFmt: new Date().toLocaleString("pt-BR"),
-        entregador,
-        codigo: codigoFinal,
-        servico: novoServico,
-        status: novoStatus,
-        id_saida: apiRow.id_saida,
-        is_grande: !!apiRow.is_grande,
-        duplicado: false
-      });
-      codigosLidosSessao.add(codigoFinal);
-      updateSummary();
-      aplicarSessaoServidor(apiRow);
-      showMsgIcon("info", `Registrado ✓ ${codigoFinal}${novoServico ? " • " + novoServico : ""}`);
+      if (qrCompletoMl) qrUpgradeEnviado.add(codigoFinal);
+      if (!soUpgradeQr) {
+        const totalSessaoAntes = Number(sessaoServidor.total) || 0;
+        const tinhaSessaoSincronizada = Boolean(sessaoServidor.id);
+        appendOrUpdateRow({
+          tsFmt: new Date().toLocaleString("pt-BR"),
+          entregador,
+          codigo: codigoFinal,
+          servico: novoServico,
+          status: novoStatus,
+          id_saida: apiRow.id_saida,
+          is_grande: !!apiRow.is_grande,
+          duplicado: false
+        });
+        codigosLidosSessao.add(codigoFinal);
+        aplicarSessaoServidor(apiRow);
+        const totalSessaoDepois = Number(apiRow.sessao_total ?? sessaoServidor.total) || 0;
+        // Otimismo só com baseline do dia + sessão já conhecida (evita releitura/corrida com GET).
+        const acrescentou =
+          fluxoConfirmacaoSessoes()
+            ? tinhaSessaoSincronizada && totalSessaoDepois > totalSessaoAntes
+            : totaisDiaMotoboy.carregado;
+        if (acrescentou && totaisDiaMotoboy.carregado) {
+          ajustarTotaisDiaMotoboy(novoServico, 1);
+        } else if (!totaisDiaMotoboy.carregado || (fluxoConfirmacaoSessoes() && !tinhaSessaoSincronizada)) {
+          try { void recuperarSessaoAbertaDoServidor(); } catch (_) {}
+        }
+        updateSummary();
+      }
+      if (apiRow.qr_atualizado) {
+        showMsgIcon("info", `QR da etiqueta salvo ✓ ${codigoFinal}`);
+      } else if (apiRow.qr_alerta) {
+        showMsgIcon("alerta", apiRow.qr_alerta_mensagem || "Bipe de novo o QR do Mercado Livre para a etiqueta");
+      } else {
+        showMsgIcon("info", `Registrado ✓ ${codigoFinal}${novoServico ? " • " + novoServico : ""}`);
+      }
       Sound.play("ok");
       if (inpCod) { inpCod.value = ""; inpCod.focus(); }
-      return { ok:true, tipo:"ok", codigo: codigoFinal, backend_processing_ms };
+      return { ok:true, tipo: apiRow.qr_atualizado ? "qr_atualizado" : "ok", codigo: codigoFinal, backend_processing_ms };
     }
 
     if (res.status === 409 && res.code === "TROCA_ENTREGADOR") {
@@ -1445,12 +1583,10 @@ async function registrar() {
         if (patchResp.status === 409 && patchCode === "TRANSFERENCIA_AGUARDANDO_ACEITE") {
           const tid = patchResp.transferencia_id || patchResp?.data?.detail?.transferencia_id;
           const msgAguardar =
-            patchResp.error ||
-            patchResp?.data?.detail?.message ||
-            "A transferência aguarda o aceite do entregador atual.";
+            "Transferência entre motoboys: aguarda o aceite do entregador de origem. Operação (admin/root/operador) assume na hora, sem este passo.";
           const sw = await Swal.fire({
             icon: "info",
-            title: "Aguardando aceite",
+            title: "Aguardando aceite (motoboy)",
             text: msgAguardar,
             showCancelButton: !!tid,
             confirmButtonText: "Entendi",
@@ -1494,7 +1630,11 @@ async function registrar() {
         duplicado: false
       });
       codigosLidosSessao.add(codigoFinal);
+      if (totaisDiaMotoboy.carregado) {
+        ajustarTotaisDiaMotoboy(servico, 1);
+      }
       updateSummary();
+      try { void recuperarSessaoAbertaDoServidor(); } catch (_) {}
       showMsgIcon("info", pedidoEntregue
         ? `Reatribuído — Em rota ✓ ${codigoFinal}`
         : `Entregador alterado ✓ ${codigoFinal}`);
@@ -1564,7 +1704,11 @@ async function registrar() {
         duplicado: false
       });
       codigosLidosSessao.add(codigoFinal);
+      if (totaisDiaMotoboy.carregado) {
+        ajustarTotaisDiaMotoboy(dataConf.servico ?? servico, 1);
+      }
       updateSummary();
+      try { void recuperarSessaoAbertaDoServidor(); } catch (_) {}
       showMsgIcon("info", `Nova saída confirmada ✓ ${codigoFinal}`);
       Sound.play("ok");
       if (inpCod) { inpCod.value = ""; inpCod.focus(); }
@@ -1644,8 +1788,8 @@ async function registrar() {
   } catch (err) {
     console.error("Erro registrar():", err);
     if (timeoutProcessando) { clearTimeout(timeoutProcessando); timeoutProcessando = null; }
-    // Revert da linha otimista se existir (ex.: throw antes da resposta, rede, timeout)
-    if (trOtimista) {
+    // Em upgrade de QR a linha já estava registrada — não apagar no erro de rede.
+    if (trOtimista && !soUpgradeQr) {
       trOtimista.remove();
       if (k !== undefined) rowsByKey.delete(k);
       updateSummary();
@@ -1822,7 +1966,7 @@ async function registrar() {
 
       if (result?.ok) {
         markScanned(codigo);
-        if (result?.tipo !== "removido") {
+        if (result?.tipo !== "removido" && result?.tipo !== "qr_atualizado") {
           totalLidos++;
           atualizarContador();
         }
@@ -1873,6 +2017,8 @@ loadMotoboys().then(() => {
 
   // Atualiza o nome do entregador no Modo Monitor sempre que o select mudar
   selEnt?.addEventListener("change", () => {
+    limparTotaisDiaMotoboy();
+    clearUltimos();
     atualizarVistaMonitorLeituras();
     recuperarSessaoAbertaDoServidor();
   });

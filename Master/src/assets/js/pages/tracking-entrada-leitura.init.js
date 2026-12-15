@@ -231,11 +231,38 @@
     return { ok: true, tipo: "removido", codigo: codigoRemovido };
   }
 
+  function isMlQrCompleto(qrRaw) {
+    const raw = String(qrRaw || "").trim();
+    if (!raw.startsWith("{")) return false;
+    return /sender_id/i.test(raw) || /hash_code/i.test(raw);
+  }
+
+  function codigoNormalizadoDeQr(raw) {
+    const texto = String(raw || "").trim();
+    if (!isMlQrCompleto(texto)) return texto.toUpperCase();
+    try {
+      const obj = JSON.parse(texto);
+      const cand = obj?.package_id || obj?.id || obj?.tracking_id || "";
+      const digits = String(cand).replace(/\D/g, "");
+      if (digits.length >= 11) return digits.slice(0, 11);
+    } catch (_) {}
+    const m = texto.match(/\d{11,}/);
+    return m ? m[0].slice(0, 11) : texto.toUpperCase();
+  }
+
+  const qrUpgradeEnviado = new Set();
+
   async function registrarCodigo(raw, origem) {
     const codigo = String(raw || "").trim();
     if (!codigo || busy) return { ok: false, tipo: "busy" };
+    const qrCompletoMl = isMlQrCompleto(codigo);
+    const codigoNorm = codigoNormalizadoDeQr(codigo);
 
+    // Sempre debounce do texto bruto (evita loop com QR parado no frame).
     if (origem === "camera" && isRecentlyScanned(codigo)) {
+      return { ok: false, tipo: "debounce" };
+    }
+    if (qrCompletoMl && qrUpgradeEnviado.has(codigoNorm)) {
       return { ok: false, tipo: "debounce" };
     }
 
@@ -248,9 +275,11 @@
       }
 
       markScanned(codigo);
+      const body = { codigo, origem: origem || "manual" };
+      if (qrCompletoMl) body.qr_payload_raw = codigo;
       const { ok, data, status } = await req("/entradas/ler", {
         method: "POST",
-        body: JSON.stringify({ codigo, origem: origem || "manual" }),
+        body: JSON.stringify(body),
       });
 
       if (status === 401) {
@@ -265,6 +294,15 @@
         return { ok: false, tipo: "forbidden", mensagem: texto };
       }
       if (status === 409 && (data?.code === "JA_NA_BASE" || data?.detail?.code === "JA_NA_BASE")) {
+        if (qrCompletoMl) qrUpgradeEnviado.add(codigoNorm);
+        if (data?.qr_atualizado || data?.detail?.qr_atualizado) {
+          showMsg("info", `QR da etiqueta salvo ✓ ${data?.codigo || codigo}`);
+          return { ok: true, tipo: "qr_atualizado" };
+        }
+        if (data?.qr_alerta || data?.detail?.qr_alerta) {
+          showMsg("alerta", data?.qr_alerta_mensagem || data?.detail?.qr_alerta_mensagem || "Bipe de novo o QR do Mercado Livre para a etiqueta");
+          return { ok: false, tipo: "qr_alerta" };
+        }
         showMsg("alerta", data?.message || data?.detail?.message || "Pacote já teve entrada na base.");
         return { ok: false, tipo: "duplicado" };
       }
@@ -275,8 +313,18 @@
         return { ok: false, tipo: "erro", mensagem: texto };
       }
 
+      if (qrCompletoMl) qrUpgradeEnviado.add(codigoNorm);
       setUltima(data.codigo || codigo, data.servico || "");
-      showMsg("info", `Entrada registrada ✓ ${data.codigo || codigo}`);
+      if (data.qr_atualizado) {
+        showMsg("info", `QR da etiqueta salvo ✓ ${data.codigo || codigo}`);
+        if (inpCod) { inpCod.value = ""; inpCod.focus(); }
+        return { ok: true, tipo: "qr_atualizado" };
+      }
+      if (data.qr_alerta) {
+        showMsg("alerta", data.qr_alerta_mensagem || "Bipe de novo o QR do Mercado Livre para a etiqueta");
+      } else {
+        showMsg("info", `Entrada registrada ✓ ${data.codigo || codigo}`);
+      }
       if (inpCod) { inpCod.value = ""; inpCod.focus(); }
       void refreshFila();
       await refreshResumo();

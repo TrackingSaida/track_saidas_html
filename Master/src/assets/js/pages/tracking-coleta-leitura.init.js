@@ -209,8 +209,12 @@ async function removerLeituraColetaPorCodigo(codigo) {
   const local = COLETAS.find((c) => c.codigo === codigo);
   // Pendente local (ainda não gravado): remove só da lista, sem API.
   if (local && (!local.id_saida || local.status !== "enviado")) {
+    if (!itemForaDaContagem(local)) {
+      ajustarTotaisDiaPorServico(local.servico, -1);
+    }
     COLETAS = COLETAS.filter((c) => c.codigo !== codigo);
     renderTabela();
+    atualizarResumo();
     toast("Removido · " + codigo, true);
     Sound.play("ok");
     const inpLocal = qs("#codigo");
@@ -478,11 +482,50 @@ const BASE_PICKER_STATE = {
   },
 };
 
+/** Evita /situacao atrasada regredir base importada (nome + dia). */
+let IMPORT_STATUS_STICKY = null;
+
+function aplicarStickyImportNaLista(list, dataOperacao) {
+  const sticky = IMPORT_STATUS_STICKY;
+  if (!sticky || !Array.isArray(list) || !list.length) return list;
+  const dia = String(dataOperacao || dataOperacaoAtual() || hojeOperacaoLocal()).slice(0, 10);
+  if (sticky.dia !== dia) return list;
+  const alvo = String(sticky.nome || "").trim();
+  if (!alvo) return list;
+  return list.map((item) => {
+    if (item.nome !== alvo) return item;
+    const st = statusColetaNormalizado(item.statusSeletor);
+    if (st === sticky.status || st === "coletado" || st === "sem_volume") {
+      IMPORT_STATUS_STICKY = null;
+      return item;
+    }
+    return {
+      ...item,
+      statusSeletor: sticky.status,
+      totais: sticky.totais
+        ? {
+            total: Number(sticky.totais.total) || 0,
+            shopee: Number(sticky.totais.shopee) || 0,
+            mercado_livre: Number(sticky.totais.mercado_livre) || 0,
+            avulso: Number(sticky.totais.avulso) || 0,
+          }
+        : item.totais,
+    };
+  });
+}
+
 function labelGrupoSeletor(status) {
   if (status === "em_coleta") return "Em coleta";
   if (status === "sem_volume") return "Sem volume";
   if (status === "coletado") return "Coletadas";
   return "Pendentes";
+}
+
+function labelStatusBaseSingular(status) {
+  if (status === "em_coleta") return "Em coleta";
+  if (status === "sem_volume") return "Sem volume";
+  if (status === "coletado") return "Coletada";
+  return "";
 }
 
 function classeBadgeGrupoSeletor(status) {
@@ -505,10 +548,27 @@ function syncSelectOptionsFromList(sel, list, placeholder) {
 }
 
 function atualizarLabelPickerBase(sel) {
+  const nameEl = qs("#basePickerToggleName");
+  const statusEl = qs("#basePickerToggleStatus");
   const label = qs("#basePickerToggleLabel");
-  if (!label) return;
   const valor = (sel && sel.value) || "";
-  label.textContent = valor || "Selecione...";
+  const nome = valor || "Selecione...";
+  if (nameEl) {
+    nameEl.textContent = nome;
+  } else if (label) {
+    label.textContent = nome;
+  }
+  if (!statusEl) return;
+  const item = valor ? itemSeletorPorNome(valor) : null;
+  const st = item ? statusColetaNormalizado(item.statusSeletor) : "";
+  const chip = labelStatusBaseSingular(st);
+  if (!chip || !valor) {
+    statusEl.className = "base-picker-toggle-status d-none";
+    statusEl.textContent = "";
+    return;
+  }
+  statusEl.className = `base-picker-toggle-status badge-coleta-status ${classeBadgeGrupoSeletor(st)}`;
+  statusEl.textContent = chip;
 }
 
 function setBasePickerOpen(open) {
@@ -834,8 +894,13 @@ function avisarColetaRecusada(item, detail, entregadorId) {
       is_grande: Boolean(item.is_grande),
     };
     COLETAS.push(novoItem);
+    if (!TOTAIS_BASE_DIA) {
+      TOTAIS_BASE_DIA = { total: 0, shopee: 0, mercado_livre: 0, avulso: 0 };
+    }
+    ajustarTotaisDiaPorServico(novoItem.servico, 1);
     salvarColetasLocais();
     renderTabela();
+    atualizarResumo();
     enviarColetaUnica(novoItem, entregadorId);
   });
 }
@@ -871,11 +936,15 @@ const DDD_VALIDOS = new Set([
 function normalizeShopeeCodigo(raw, allDigits) {
   const text = toAsciiDigits(String(raw || "")).toUpperCase().trim();
   if (isCodigoShopee(text)) return text;
-  const sh = text.match(/(?:^|[^A-Z0-9])(BR(?:\d{13}|\d{12}[A-Z]))(?=$|[^A-Z0-9])/i);
+  const sh = text.match(/(BR(?:\d{13}|\d{12}[A-Z]))/i);
   if (sh) return sh[1].toUpperCase();
-  const digits = String(allDigits || text.replace(/\D+/g, ""));
-  if ((digits.length === 12 || digits.length === 13) && /^\d+$/.test(digits)) {
-    const candidate = "BR" + digits;
+  // Só inventa BR quando o texto inteiro é numérico. Não raspar LM/LOG/Magalu.
+  if (/^\d+$/.test(text) && (text.length === 12 || text.length === 13)) {
+    const candidate = "BR" + text;
+    if (isCodigoShopee(candidate)) return candidate;
+  }
+  if (/^\d{12}[A-Z]$/.test(text)) {
+    const candidate = "BR" + text;
     if (isCodigoShopee(candidate)) return candidate;
   }
   return null;
@@ -890,7 +959,9 @@ function isCodigoRte(raw) {
 }
 
 function isTelefoneBrasil(raw, allDigits) {
-  let digits = String(allDigits != null ? allDigits : toAsciiDigits(String(raw || "")).replace(/\D+/g, ""));
+  const text = toAsciiDigits(String(raw || "")).toUpperCase().trim();
+  if (!text || /[A-Z]/.test(text)) return null;
+  let digits = String(allDigits != null ? allDigits : text.replace(/\D+/g, ""));
   if (!digits) return null;
   if ((digits.length === 12 || digits.length === 13) && digits.startsWith("55")) {
     digits = digits.slice(2);
@@ -906,13 +977,21 @@ function isTelefoneBrasil(raw, allDigits) {
   return digits;
 }
 
+function extractMlCodigo(raw) {
+  const text = toAsciiDigits(String(raw || "")).toUpperCase().trim();
+  if (!text || /[A-Z]/.test(text)) return null;
+  const digits = text.replace(/\D+/g, "");
+  const mlRun = digits.match(/4[5-9]\d{9,}/);
+  return mlRun ? mlRun[0].slice(0, 11) : null;
+}
+
 function classifyCodigoText(codigoRaw) {
   const raw = toAsciiDigits(String(codigoRaw || "")).toUpperCase().trim();
   const allDigits = raw.replace(/\D+/g, "");
   const shopee = normalizeShopeeCodigo(raw, allDigits);
   if (shopee) return { ok: true, servico: "Shopee", codigo: shopee };
-  const mlRun = allDigits.match(/4[5-9]\d{9,}/);
-  if (mlRun) return { ok: true, servico: "Mercado Livre", codigo: mlRun[0].slice(0, 11) };
+  const ml = extractMlCodigo(raw);
+  if (ml) return { ok: true, servico: "Mercado Livre", codigo: ml };
   if (isAvulsoGerado(raw)) return { ok: true, servico: "Avulso", codigo: raw.trim().toUpperCase() };
   if (isCodigoRte(raw)) return { ok: true, servico: "Avulso", codigo: raw.trim().toUpperCase() };
   const phone = isTelefoneBrasil(raw, allDigits);
@@ -958,9 +1037,18 @@ function classifyCodigo(rawInput){
     return { ok:true, servico:"Shopee", codigo: shopee };
   }
 
-  const mlRun = allDigits.match(/4[5-9]\d{9,}/);
-  if (mlRun) {
-    return { ok:true, servico:"Mercado Livre", codigo: mlRun[0].slice(0, 11), qr_payload_raw: rawInputStr };
+  const grouper = raw.match(/EXTERNAL_GROUPER_CODE\^Ç\^(\d+)\^/);
+  if (grouper) {
+    const mlGrouper = extractMlCodigo(grouper[1]);
+    if (mlGrouper) {
+      return { ok:true, servico:"Mercado Livre", codigo: mlGrouper, qr_payload_raw: rawInputStr };
+    }
+    return { ok:false, motivo:"Padrão não configurado" };
+  }
+
+  const ml = extractMlCodigo(raw);
+  if (ml) {
+    return { ok:true, servico:"Mercado Livre", codigo: ml, qr_payload_raw: rawInputStr };
   }
 
   if (isAvulsoGerado(raw)) {
@@ -1001,9 +1089,9 @@ function aplicarTotaisNaTela(totais) {
 function setResumoTitulo(texto, detalhe) {
   const titulo = document.querySelector("#modo-padrao .card-header h5");
   const meta = document.querySelector("#modo-padrao .card-header small");
-  if (titulo) titulo.textContent = texto || "Resumo das Leituras Atuais";
+  if (titulo) titulo.textContent = texto || "Resumo do dia";
   if (meta) {
-    meta.innerHTML = detalhe || 'Exibindo até <strong>150</strong> itens';
+    meta.innerHTML = detalhe || "Total coletado nesta base + o que acabou de ser lido";
   }
 }
 
@@ -1035,44 +1123,99 @@ async function carregarResumoBaseDia(baseId) {
   };
 }
 
+function bucketServicoColeta(servico) {
+  const s = String(servico || "").trim().toLowerCase();
+  if (s === "shopee") return "shopee";
+  if (s === "mercado livre" || s === "mercado_livre" || s === "ml" || s === "mercadolivre") {
+    return "mercado_livre";
+  }
+  return "avulso";
+}
+
+function ajustarTotaisDiaPorServico(servico, delta) {
+  if (!TOTAIS_BASE_DIA || !delta) return;
+  const bucket = bucketServicoColeta(servico);
+  const atual = Number(TOTAIS_BASE_DIA[bucket]) || 0;
+  TOTAIS_BASE_DIA[bucket] = Math.max(0, atual + delta);
+  TOTAIS_BASE_DIA.total = Math.max(
+    0,
+    (Number(TOTAIS_BASE_DIA.shopee) || 0) +
+      (Number(TOTAIS_BASE_DIA.mercado_livre) || 0) +
+      (Number(TOTAIS_BASE_DIA.avulso) || 0)
+  );
+}
+
+/** Itens ainda não sincronizados entram no resumo do dia (sem duplicar os já enviados). */
+function somarPendentesLocaisNoResumoDia() {
+  if (!TOTAIS_BASE_DIA) return;
+  for (const c of COLETAS) {
+    if (itemForaDaContagem(c)) continue;
+    const st = String(c.status || "").toLowerCase();
+    if (st === "enviado") continue;
+    // Já gravado no servidor com status local atrasado → não somar de novo.
+    if (c.id_saida) continue;
+    ajustarTotaisDiaPorServico(c.servico, 1);
+  }
+}
+
 async function atualizarResumoBaseSelecionada(nomeBase) {
   const item = itemSeletorPorNome(nomeBase);
   const status = item ? item.statusSeletor : "pendente";
 
-  if (status === "coletado" || status === "sem_volume") {
-    const titulo = status === "sem_volume" ? "Resumo do dia · Sem volume" : "Resumo do dia";
-    const subtitulo =
-      status === "sem_volume"
-        ? "Base marcada sem coleta neste dia"
-        : "Quantidades já registradas nesta coleta";
-    setResumoTitulo(titulo, subtitulo);
-    if (item && item.totais) {
-      TOTAIS_BASE_DIA = item.totais;
+  if (status === "sem_volume") {
+    setResumoTitulo("Resumo do dia · Sem volume", "Base marcada sem coleta neste dia");
+  } else if (status === "coletado") {
+    setResumoTitulo("Resumo do dia", "Total coletado nesta base (todas as leituras)");
+  } else {
+    setResumoTitulo("Resumo do dia", "Total coletado nesta base + o que acabou de ser lido");
+  }
+
+  if (item && item.totais) {
+    TOTAIS_BASE_DIA = {
+      total: Number(item.totais.total) || 0,
+      shopee: Number(item.totais.shopee) || 0,
+      mercado_livre: Number(item.totais.mercado_livre) || 0,
+      avulso: Number(item.totais.avulso) || 0,
+    };
+    somarPendentesLocaisNoResumoDia();
+    aplicarTotaisNaTela(TOTAIS_BASE_DIA);
+  }
+
+  if (item && item.id_base) {
+    try {
+      const resumo = await carregarResumoBaseDia(item.id_base);
+      TOTAIS_BASE_DIA = {
+        total: resumo.total,
+        shopee: resumo.shopee,
+        mercado_livre: resumo.mercado_livre,
+        avulso: resumo.avulso,
+      };
+      somarPendentesLocaisNoResumoDia();
       aplicarTotaisNaTela(TOTAIS_BASE_DIA);
-    }
-    if (item && item.id_base) {
-      try {
-        const resumo = await carregarResumoBaseDia(item.id_base);
-        TOTAIS_BASE_DIA = {
-          total: resumo.total,
-          shopee: resumo.shopee,
-          mercado_livre: resumo.mercado_livre,
-          avulso: resumo.avulso,
-        };
+    } catch (err) {
+      console.warn("Não foi possível atualizar o resumo da base.", err);
+      // Offline / falha de rede: não trocar o dia pela sessão local se já há baseline.
+      if (!TOTAIS_BASE_DIA) {
+        if (item && item.totais) {
+          TOTAIS_BASE_DIA = {
+            total: Number(item.totais.total) || 0,
+            shopee: Number(item.totais.shopee) || 0,
+            mercado_livre: Number(item.totais.mercado_livre) || 0,
+            avulso: Number(item.totais.avulso) || 0,
+          };
+          somarPendentesLocaisNoResumoDia();
+        } else {
+          TOTAIS_BASE_DIA = contarTotaisLocais();
+        }
         aplicarTotaisNaTela(TOTAIS_BASE_DIA);
-      } catch (err) {
-        console.warn("Não foi possível atualizar o resumo da base coletada.", err);
-        if (!TOTAIS_BASE_DIA) atualizarResumo();
       }
-    } else if (!TOTAIS_BASE_DIA) {
-      atualizarResumo();
     }
     return;
   }
 
-  TOTAIS_BASE_DIA = null;
-  setResumoTitulo("Resumo das Leituras Atuais", 'Exibindo até <strong>150</strong> itens');
-  atualizarResumo();
+  // Sem id_base (offline sem snapshot do seletor): sessão local é o melhor proxy do dia.
+  TOTAIS_BASE_DIA = contarTotaisLocais();
+  aplicarTotaisNaTela(TOTAIS_BASE_DIA);
 }
 
 function atualizarResumo() {
@@ -1085,11 +1228,12 @@ function atualizarResumo() {
 
 /* =============== Vista Modo Monitor ============= */
 function atualizarVistaMonitor(totaisOverride) {
-  const totais = totaisOverride || contarTotaisLocais();
+  const totais = totaisOverride || TOTAIS_BASE_DIA || contarTotaisLocais();
   const shopee = Number(totais.shopee) || 0;
   const ml = Number(totais.mercado_livre) || 0;
   const avulso = Number(totais.avulso) || 0;
   const total = Number(totais.total) || 0;
+  const sessao = contarTotaisLocais();
 
   const el = (id) => qs("#" + id);
   if (el("monitor-total")) el("monitor-total").textContent = total;
@@ -1097,6 +1241,9 @@ function atualizarVistaMonitor(totaisOverride) {
   if (el("monitor-ml")) el("monitor-ml").textContent = ml;
   if (el("monitor-avulso")) el("monitor-avulso").textContent = avulso;
   if (el("monitor-cliente")) el("monitor-cliente").textContent = BASE_ATUAL || "—";
+  if (el("monitor-sessao-total")) {
+    el("monitor-sessao-total").textContent = `Nesta leitura: ${Number(sessao.total) || 0}`;
+  }
 
   const ultima = COLETAS.length ? COLETAS[COLETAS.length - 1] : null;
   const wrap = el("monitor-ultima-wrapper");
@@ -1276,6 +1423,11 @@ COLETAS.push({
   qr_payload_raw: parsed.qr_payload_raw || undefined,
   is_grande: false
 });
+if (!TOTAIS_BASE_DIA) {
+  TOTAIS_BASE_DIA = { total: 0, shopee: 0, mercado_livre: 0, avulso: 0 };
+}
+ajustarTotaisDiaPorServico(servico, 1);
+atualizarResumo();
 toast("Código registrado.");
 Sound.play("ok");
 
@@ -1953,15 +2105,66 @@ document.addEventListener("DOMContentLoaded", async () => {
     toast("Voltou ao dia de hoje.", true);
   });
 
-  async function recarregarSeletorBasesHoje() {
+  async function recarregarSeletorBasesHoje(opts) {
+    const expandStatus = opts && opts.expandStatus ? String(opts.expandStatus) : null;
+    const dia = dataOperacaoAtual() || hojeOperacaoLocal();
     try {
-      const situacao = await carregarSituacaoColetas(hojeOperacaoLocal());
+      const situacao = await carregarSituacaoColetas(dia);
       if (situacao && Array.isArray(situacao.itens)) {
         const basesRaw = (BASE_PICKER_STATE.list || []).map((i) => i.raw).filter(Boolean);
-        const list = basesParaSeletorColeta(basesRaw, situacao.itens, hojeOperacaoLocal());
-        if (list.length) montarSeletorBases(qs("#selBase"), list, { comGrupos: true, placeholder: "Selecione..." });
+        let list = basesParaSeletorColeta(basesRaw, situacao.itens, dia);
+        list = aplicarStickyImportNaLista(list, dia);
+        if (list.length) {
+          montarSeletorBases(qs("#selBase"), list, { comGrupos: true, placeholder: "Selecione..." });
+          if (expandStatus) {
+            BASE_PICKER_STATE.expanded[expandStatus] = true;
+            renderBasePickerPanel(qs("#selBase"));
+          }
+          const sticky = IMPORT_STATUS_STICKY;
+          if (sticky && sticky.dia === String(dia).slice(0, 10) && sticky.status) {
+            BASE_PICKER_STATE.expanded[sticky.status] = true;
+            renderBasePickerPanel(qs("#selBase"));
+          }
+        }
       }
-    } catch (_) {}
+    } catch (err) {
+      console.warn("Falha ao recarregar situação das bases.", err);
+    }
+  }
+
+  function aplicarStatusBaseNoSeletor(nomeBase, status, totais) {
+    const alvo = String(nomeBase || "").trim();
+    if (!alvo) return;
+    const st = statusColetaNormalizado(status || "pendente");
+    const list = Array.isArray(BASE_PICKER_STATE.list) ? BASE_PICKER_STATE.list : [];
+    const next = list.map((item) => {
+      if (item.nome !== alvo) return item;
+      return {
+        ...item,
+        statusSeletor: st,
+        totais: totais
+          ? {
+              total: Number(totais.total) || 0,
+              shopee: Number(totais.shopee) || 0,
+              mercado_livre: Number(totais.mercado_livre) || 0,
+              avulso: Number(totais.avulso) || 0,
+            }
+          : item.totais,
+      };
+    });
+    if (!next.length) return;
+    const sel = qs("#selBase");
+    const valor = sel?.value || alvo;
+    BASE_PICKER_STATE.list = next;
+    BASE_PICKER_STATE.comGrupos = true;
+    BASE_PICKER_STATE.expanded = {
+      ...BASE_PICKER_STATE.expanded,
+      [st]: true,
+    };
+    syncSelectOptionsFromList(sel, next, "Selecione...");
+    if (sel && valor) sel.value = valor;
+    atualizarLabelPickerBase(sel);
+    renderBasePickerPanel(sel);
   }
 
   qs("#btnMarcarSemVolume")?.addEventListener("click", async (e) => {
@@ -2511,6 +2714,11 @@ if (duplicado) {
       };
 
       COLETAS.push(novoItem);
+      if (!TOTAIS_BASE_DIA) {
+        TOTAIS_BASE_DIA = { total: 0, shopee: 0, mercado_livre: 0, avulso: 0 };
+      }
+      ajustarTotaisDiaPorServico(novoItem.servico, 1);
+      atualizarResumo();
       totalLidos++;
       atualizarContador();
       showMsg("info", `Registrado ✓ (${totalLidos})`);
@@ -2543,7 +2751,7 @@ if (duplicado) {
         BASE_ATUAL = null;
         STORAGE_KEY = null;
         TOTAIS_BASE_DIA = null;
-        setResumoTitulo("Resumo das Leituras Atuais", 'Exibindo até <strong>150</strong> itens');
+        setResumoTitulo("Resumo do dia", "Selecione uma base para ver o total");
         atualizarResumo();
         atualizarLabelPickerBase(sel);
         renderBasePickerPanel(sel);
@@ -2596,4 +2804,433 @@ if (duplicado) {
   });
 
   window.addEventListener("beforeunload", stopScanner);
+  // ---------- Importar arquivo de coleta (CSV/XLSX) ----------
+  let IMPORT_COLETA_PREVIEW = null;
+  let IMPORT_COLETA_GEO_RUNNING = false;
+  let IMPORT_COLETA_GEO_GEN = 0;
+
+  function importColetaModal() {
+    const el = qs("#modalImportColeta");
+    return el && window.bootstrap ? bootstrap.Modal.getOrCreateInstance(el) : null;
+  }
+
+  function bumpImportColetaGeoGen() {
+    IMPORT_COLETA_GEO_GEN += 1;
+    return IMPORT_COLETA_GEO_GEN;
+  }
+
+  function resetImportColetaGeoUi() {
+    bumpImportColetaGeoGen();
+    IMPORT_COLETA_GEO_RUNNING = false;
+    qs("#import-coleta-geo-block")?.classList.add("d-none");
+    qs("#import-coleta-geo-progress")?.classList.add("d-none");
+    qs("#import-coleta-geo-done")?.classList.add("d-none");
+    const bar = qs("#imp-col-geo-bar");
+    if (bar) bar.style.width = "0%";
+    const txt = qs("#imp-col-geo-txt");
+    if (txt) txt.textContent = "0/0";
+    qs("#imp-col-res-geo") && (qs("#imp-col-res-geo").textContent = "0");
+    qs("#imp-col-res-geofail") && (qs("#imp-col-res-geofail").textContent = "0");
+  }
+
+  function setImportColetaStep(step) {
+    qs("#import-coleta-step-file")?.classList.toggle("d-none", step !== "file");
+    qs("#import-coleta-step-preview")?.classList.toggle("d-none", step !== "preview");
+    qs("#import-coleta-step-result")?.classList.toggle("d-none", step !== "result");
+    qs("#btnImportColetaAnalisar")?.classList.toggle("d-none", step !== "file");
+    qs("#btnImportColetaConfirmar")?.classList.toggle("d-none", step !== "preview");
+    qs("#btnImportColetaVoltar")?.classList.toggle("d-none", step === "file" || step === "result");
+    const btnFechar = qs("#btnImportColetaFechar");
+    if (btnFechar) {
+      btnFechar.textContent = step === "result" ? "Pronto" : "Fechar";
+      btnFechar.classList.toggle("btn-success", step === "result");
+      btnFechar.classList.toggle("btn-light", step !== "result");
+    }
+    const btnConfirmar = qs("#btnImportColetaConfirmar");
+    if (btnConfirmar && step === "preview") {
+      btnConfirmar.textContent = "Confirmar";
+    }
+  }
+
+  function setImportColetaLoading(ativo, texto) {
+    const box = qs("#import-coleta-loading");
+    const txt = qs("#import-coleta-loading-txt");
+    const fileInput = qs("#importColetaFile");
+    const btnAnalisar = qs("#btnImportColetaAnalisar");
+    const btnConfirmar = qs("#btnImportColetaConfirmar");
+    const btnVoltar = qs("#btnImportColetaVoltar");
+    box?.classList.toggle("d-none", !ativo);
+    if (txt && texto) txt.textContent = texto;
+    if (fileInput) fileInput.disabled = !!ativo;
+    if (btnAnalisar) {
+      btnAnalisar.disabled = !!ativo;
+      btnAnalisar.textContent = ativo ? "Analisando…" : "Analisar arquivo";
+    }
+    if (btnConfirmar) {
+      btnConfirmar.disabled = !!ativo;
+      if (!ativo) btnConfirmar.textContent = "Confirmar";
+    }
+    if (btnVoltar) btnVoltar.disabled = !!ativo;
+  }
+
+  function openImportColetaModal() {
+    const baseNome = qs("#selBase")?.value;
+    if (!baseNome) {
+      toast(typeof window.ownerTerm === "function" ? window.ownerTerm("selecione_a_base") : "Selecione a base antes de importar.", false);
+      return;
+    }
+    IMPORT_COLETA_PREVIEW = null;
+    const file = qs("#importColetaFile");
+    if (file) file.value = "";
+    const label = qs("#import-coleta-base-label");
+    if (label) label.textContent = `Base: ${baseNome}`;
+    resetImportColetaGeoUi();
+    qs("#import-coleta-result-status-wrap")?.classList.add("d-none");
+    const totaisEl = qs("#import-coleta-result-totais");
+    if (totaisEl) totaisEl.textContent = "";
+    setImportColetaLoading(false);
+    setImportColetaStep("file");
+    importColetaModal()?.show();
+  }
+
+  function acaoBadge(acao) {
+    if (acao === "importar") return '<span class="badge bg-success-subtle text-success">Importar</span>';
+    if (acao === "adotar") return '<span class="badge bg-primary-subtle text-primary">Adotar</span>';
+    if (acao === "pular") return '<span class="badge bg-info-subtle text-info">Pular</span>';
+    return '<span class="badge bg-danger-subtle text-danger">Erro</span>';
+  }
+
+  async function analisarImportColeta() {
+    const baseNome = qs("#selBase")?.value;
+    const fileInput = qs("#importColetaFile");
+    const file = fileInput?.files?.[0];
+    if (!baseNome) {
+      toast("Selecione a base.", false);
+      return;
+    }
+    if (!file) {
+      toast("Escolha um arquivo CSV ou Excel.", false);
+      return;
+    }
+    setImportColetaStep("file");
+    setImportColetaLoading(true, `Analisando ${file.name}…`);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const url = `${getBaseUrl()}/coletas/import/preview?base=${encodeURIComponent(baseNome)}`;
+      const r = await fetch(url, { method: "POST", credentials: "include", body: fd });
+      if (r.status === 401) {
+        location.href = "login.html";
+        return;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const detail = data?.detail || data?.message || "Falha ao analisar o arquivo.";
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      IMPORT_COLETA_PREVIEW = data;
+      qs("#imp-col-total").textContent = data.total_importar ?? 0;
+      qs("#imp-col-flex").textContent = data.total_flex ?? 0;
+      qs("#imp-col-shopee").textContent = data.total_shopee ?? 0;
+      qs("#imp-col-avulso").textContent = data.total_avulso ?? 0;
+      qs("#imp-col-pular").textContent = data.total_pular ?? 0;
+      qs("#imp-col-erro").textContent = data.total_erro ?? 0;
+      qs("#imp-col-end-ok").textContent = data.enderecos_completos ?? 0;
+      qs("#imp-col-end-parcial").textContent = data.enderecos_incompletos ?? 0;
+      const tbody = qs("#import-coleta-preview-tbody");
+      const linhas = Array.isArray(data.linhas) ? data.linhas : [];
+      // Mostra no máximo 80 linhas no preview para não travar o DOM
+      const amostra = linhas.slice(0, 80);
+      tbody.innerHTML = amostra
+        .map((l) => {
+          const codigo = escAttr((l.codigo_exibicao || l.pacote || "").toString().slice(0, 28));
+          const servico = escAttr(l.servico || "—");
+          const motivo = escAttr(l.motivo || (l.endereco?.endereco_formatado || "—"));
+          return `<tr>
+          <td>${escAttr(l.linha ?? "")}</td>
+          <td class="font-monospace">${codigo}</td>
+          <td>${servico}</td>
+          <td>${acaoBadge(l.acao)}</td>
+          <td class="small">${motivo}</td>
+        </tr>`;
+        })
+        .join("");
+      if (linhas.length > amostra.length) {
+        tbody.innerHTML += `<tr><td colspan="5" class="text-muted small">… e mais ${linhas.length - amostra.length} linhas</td></tr>`;
+      }
+      setImportColetaLoading(false);
+      setImportColetaStep("preview");
+      if (!(data.total_importar > 0)) {
+        qs("#btnImportColetaConfirmar")?.setAttribute("disabled", "disabled");
+      } else {
+        qs("#btnImportColetaConfirmar")?.removeAttribute("disabled");
+      }
+    } catch (err) {
+      setImportColetaLoading(false);
+      toast(err?.message || "Falha ao analisar o arquivo.", false);
+    }
+  }
+
+  function normalizarServicoImportacao(servico) {
+    const s = String(servico || "").trim().toLowerCase();
+    if (s.includes("shopee")) return "Shopee";
+    if (s.includes("mercado") || s.includes("flex") || s === "ml") return "Mercado Livre";
+    return "Avulso";
+  }
+
+  function aplicarItensImportadosNaSessao(baseNome, itens) {
+    const list = Array.isArray(itens) ? itens : [];
+    if (!list.length) return;
+    const idsVistos = new Set(
+      COLETAS.map((c) => Number(c.id_saida)).filter((id) => Number.isFinite(id) && id > 0)
+    );
+    const codigosVistos = new Set(COLETAS.map((c) => String(c.codigo || "").trim()).filter(Boolean));
+    for (const it of list) {
+      const id = Number(it?.id_saida);
+      const codigo = String(it?.codigo || "").trim();
+      const servico = normalizarServicoImportacao(it?.servico);
+      if (!codigo) continue;
+      if (Number.isFinite(id) && id > 0 && idsVistos.has(id)) continue;
+      if (codigosVistos.has(codigo)) {
+        const existente = COLETAS.find((c) => String(c.codigo || "").trim() === codigo);
+        if (existente) {
+          if (Number.isFinite(id) && id > 0) existente.id_saida = id;
+          existente.status = "enviado";
+          existente.servico = servico;
+          idsVistos.add(Number(existente.id_saida) || id);
+        }
+        continue;
+      }
+      COLETAS.push({
+        base: baseNome,
+        codigo,
+        servico,
+        status: "enviado",
+        tentativas: 0,
+        data: dataOperacaoAtual(),
+        id_saida: Number.isFinite(id) && id > 0 ? id : undefined,
+        is_grande: false,
+      });
+      if (Number.isFinite(id) && id > 0) idsVistos.add(id);
+      codigosVistos.add(codigo);
+    }
+    renderTabela();
+  }
+
+  async function geocodeImportLotes(ids) {
+    const block = qs("#import-coleta-geo-block");
+    const progress = qs("#import-coleta-geo-progress");
+    const doneEl = qs("#import-coleta-geo-done");
+    const bar = qs("#imp-col-geo-bar");
+    const txt = qs("#imp-col-geo-txt");
+    const gen = IMPORT_COLETA_GEO_GEN;
+    const stillActive = () => gen === IMPORT_COLETA_GEO_GEN;
+    if (!ids.length) {
+      if (!stillActive()) return;
+      block?.classList.add("d-none");
+      progress?.classList.add("d-none");
+      doneEl?.classList.add("d-none");
+      qs("#imp-col-res-geo") && (qs("#imp-col-res-geo").textContent = "0");
+      qs("#imp-col-res-geofail") && (qs("#imp-col-res-geofail").textContent = "0");
+      IMPORT_COLETA_GEO_RUNNING = false;
+      return;
+    }
+    IMPORT_COLETA_GEO_RUNNING = true;
+    block?.classList.remove("d-none");
+    progress?.classList.remove("d-none");
+    doneEl?.classList.add("d-none");
+    if (txt) txt.textContent = `0/${ids.length}`;
+    if (bar) {
+      bar.style.width = "0%";
+      bar.setAttribute("aria-valuenow", "0");
+    }
+    qs("#imp-col-res-geo") && (qs("#imp-col-res-geo").textContent = "0");
+    qs("#imp-col-res-geofail") && (qs("#imp-col-res-geofail").textContent = "0");
+    let done = 0;
+    let ok = 0;
+    let fail = 0;
+    const chunkSize = 20;
+    for (let i = 0; i < ids.length; i += chunkSize) {
+      if (!stillActive()) return;
+      const chunk = ids.slice(i, i + chunkSize);
+      try {
+        const r = await fetch(`${getBaseUrl()}/coletas/import/geocode`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ id_saidas: chunk }),
+        });
+        if (!stillActive()) return;
+        const data = await r.json().catch(() => ({}));
+        if (r.ok) {
+          ok += Number(data.com_coordenada || 0);
+          fail += Number(data.falhas || 0);
+        } else {
+          fail += chunk.length;
+        }
+      } catch (_) {
+        if (!stillActive()) return;
+        fail += chunk.length;
+      }
+      done += chunk.length;
+      if (!stillActive()) return;
+      const pct = Math.round((done / ids.length) * 100);
+      if (bar) {
+        bar.style.width = `${pct}%`;
+        bar.setAttribute("aria-valuenow", String(pct));
+      }
+      if (txt) txt.textContent = `${done}/${ids.length}`;
+      qs("#imp-col-res-geo") && (qs("#imp-col-res-geo").textContent = String(ok));
+      qs("#imp-col-res-geofail") && (qs("#imp-col-res-geofail").textContent = String(fail));
+    }
+    if (!stillActive()) return;
+    IMPORT_COLETA_GEO_RUNNING = false;
+    progress?.classList.add("d-none");
+    if (doneEl) {
+      doneEl.classList.remove("d-none");
+      doneEl.textContent =
+        fail > 0
+          ? `Mapa atualizado. ${ok} com pin · ${fail} sem pin.`
+          : `Mapa atualizado. ${ok} endereço${ok === 1 ? "" : "s"} com pin.`;
+    }
+  }
+
+  async function confirmarImportColeta() {
+    const baseNome = qs("#selBase")?.value;
+    if (!baseNome || !IMPORT_COLETA_PREVIEW) return;
+    const btn = qs("#btnImportColetaConfirmar");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Confirmando…";
+    }
+    qs("#btnImportColetaVoltar") && (qs("#btnImportColetaVoltar").disabled = true);
+    try {
+      const linhas = (IMPORT_COLETA_PREVIEW.linhas || []).filter((l) =>
+        ["importar", "adotar"].includes(l.acao)
+      );
+      const body = {
+        base: baseNome,
+        data_operacao: dataOperacaoAtual(),
+        linhas,
+      };
+      const r = await fetch(`${getBaseUrl()}/coletas/import/confirmar`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (r.status === 401) {
+        location.href = "login.html";
+        return;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const detail = data?.detail || data?.message || "Falha ao confirmar.";
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      const inseridos = Number(data.inseridos || 0);
+      const adotados = Number(data.adotados || 0);
+      const pulados = Number(data.pulados || 0);
+      const gravados = inseridos + adotados;
+      qs("#imp-col-res-ins").textContent = String(inseridos);
+      qs("#imp-col-res-ado").textContent = String(adotados);
+      qs("#imp-col-res-pul").textContent = String(pulados);
+      const msg = qs("#import-coleta-result-msg");
+      if (msg) {
+        msg.textContent =
+          gravados > 0
+            ? `${gravados} pacote${gravados === 1 ? "" : "s"} gravado${gravados === 1 ? "" : "s"} na base ${baseNome}.`
+            : `Nenhum pacote novo. ${pulados} já existiam.`;
+      }
+      const title = qs("#import-coleta-result-title");
+      if (title) title.textContent = "Importação concluída";
+      const totaisEl = qs("#import-coleta-result-totais");
+      if (totaisEl) {
+        totaisEl.textContent = `Total Flex ${data.contagem?.mercado_livre || 0}, Shopee ${data.contagem?.shopee || 0}, Avulso ${data.contagem?.avulso || 0}.`;
+      }
+      // Impede reenvio acidental do mesmo preview.
+      IMPORT_COLETA_PREVIEW = null;
+      resetImportColetaGeoUi();
+      setImportColetaStep("result");
+      // Atualiza resumo imediatamente com totais do confirm (antes do geocode).
+      if (data.totais) {
+        TOTAIS_BASE_DIA = {
+          total: data.totais.total ?? 0,
+          shopee: data.totais.shopee ?? 0,
+          mercado_livre: data.totais.mercado_livre ?? 0,
+          avulso: data.totais.avulso ?? 0,
+        };
+        aplicarTotaisNaTela(TOTAIS_BASE_DIA);
+      }
+      // Lista na sessão para permitir Remover leitura após o upload.
+      aplicarItensImportadosNaSessao(baseNome, data.itens_gravados);
+      const statusBase = statusColetaNormalizado(
+        data.status_base || (gravados > 0 ? "coletado" : "pendente")
+      );
+      const deveFixarStatus =
+        gravados > 0 || (statusBase !== "pendente" && statusBase !== "");
+      if (deveFixarStatus) {
+        IMPORT_STATUS_STICKY = {
+          nome: baseNome,
+          dia: String(dataOperacaoAtual() || hojeOperacaoLocal()).slice(0, 10),
+          status: statusBase,
+          totais: data.totais || TOTAIS_BASE_DIA,
+        };
+        aplicarStatusBaseNoSeletor(baseNome, statusBase, data.totais || TOTAIS_BASE_DIA);
+      }
+      try {
+        await recarregarSeletorBasesHoje({ expandStatus: statusBase });
+      } catch (_) {}
+      // Não regradir para Pendente se /situacao atrasar após import com gravação.
+      if (deveFixarStatus) {
+        const atual = itemSeletorPorNome(baseNome);
+        if (!atual || atual.statusSeletor === "pendente" || atual.statusSeletor !== statusBase) {
+          aplicarStatusBaseNoSeletor(baseNome, statusBase, data.totais || TOTAIS_BASE_DIA);
+        }
+      }
+      const statusChipWrap = qs("#import-coleta-result-status-wrap");
+      const statusChip = qs("#import-coleta-result-status");
+      const labelStatus = labelStatusBaseSingular(statusBase);
+      if (statusChipWrap && statusChip && labelStatus && deveFixarStatus) {
+        statusChip.className = `badge-coleta-status ${classeBadgeGrupoSeletor(statusBase)}`;
+        statusChip.textContent = `Base agora: ${labelStatus}`;
+        statusChipWrap.classList.remove("d-none");
+      } else {
+        statusChipWrap?.classList.add("d-none");
+      }
+      await atualizarResumoBaseSelecionada(BASE_ATUAL || baseNome);
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Confirmar";
+      }
+      const geoIds = Array.isArray(data.geocode_pendentes) ? data.geocode_pendentes : [];
+      await geocodeImportLotes(geoIds);
+    } catch (err) {
+      toast(err?.message || "Falha ao confirmar importação.", false);
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Confirmar";
+      }
+    }
+  }
+
+  qs("#btnImportarColeta")?.addEventListener("click", openImportColetaModal);
+  qs("#btnImportColetaAnalisar")?.addEventListener("click", () => analisarImportColeta());
+  qs("#btnImportColetaConfirmar")?.addEventListener("click", () => confirmarImportColeta());
+  qs("#btnImportColetaVoltar")?.addEventListener("click", () => {
+    IMPORT_COLETA_PREVIEW = null;
+    setImportColetaLoading(false);
+    setImportColetaStep("file");
+  });
+  qs("#btnImportColetaFechar")?.addEventListener("click", () => {
+    if (IMPORT_COLETA_GEO_RUNNING) {
+      toast("Importação ok. Mapa segue em segundo plano.", true);
+    }
+  });
+  // Ao escolher o arquivo, inicia a análise com feedback de carregamento.
+  qs("#importColetaFile")?.addEventListener("change", () => {
+    const file = qs("#importColetaFile")?.files?.[0];
+    if (!file) return;
+    void analisarImportColeta();
+  });
 })();
