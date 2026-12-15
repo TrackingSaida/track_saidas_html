@@ -128,6 +128,39 @@
         font-size: 0.875rem;
         color: var(--vz-secondary-color, #878a99);
       }
+      .import-preview-card {
+        min-height: 4.5rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.35rem;
+      }
+      .import-preview-card-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.82rem;
+        font-weight: 700;
+        line-height: 1.2;
+      }
+      .import-preview-card-logo {
+        height: 22px;
+        width: auto;
+        max-width: 72px;
+        object-fit: contain;
+        flex-shrink: 0;
+      }
+      .import-preview-card-value {
+        font-size: 1.5rem;
+        font-weight: 800;
+        line-height: 1.1;
+      }
+      .import-preview-card-meta {
+        min-height: 3.25rem;
+      }
+      .import-preview-card-meta .import-preview-card-value {
+        font-size: 1.2rem;
+      }
     </style>
   </head>
 
@@ -383,13 +416,53 @@
             </div>
 
             <div id="import-coleta-step-preview" class="d-none">
-              <div class="d-flex flex-wrap gap-2 mb-3" id="import-coleta-preview-resumo">
-                <span class="badge bg-dark-subtle text-dark">Total: <strong id="imp-col-total">0</strong></span>
-                <span class="badge bg-primary-subtle text-primary">Flex: <strong id="imp-col-flex">0</strong></span>
-                <span class="badge bg-warning-subtle text-warning">Shopee: <strong id="imp-col-shopee">0</strong></span>
-                <span class="badge bg-secondary-subtle text-secondary">Avulso: <strong id="imp-col-avulso">0</strong></span>
-                <span class="badge bg-info-subtle text-info">Já existiam: <strong id="imp-col-pular">0</strong></span>
-                <span class="badge bg-danger-subtle text-danger">Erros: <strong id="imp-col-erro">0</strong></span>
+              <div id="import-coleta-preview-resumo" class="mb-3">
+                <div class="row g-2 mb-2">
+                  <div class="col-6 col-md-3">
+                    <div class="p-3 rounded card-shopee import-preview-card">
+                      <span class="import-preview-card-label">
+                        <img class="import-preview-card-logo" src="assets/images/canais/shopee.png" alt="" width="72" height="22">
+                        Shopee
+                      </span>
+                      <div class="import-preview-card-value" id="imp-col-shopee">0</div>
+                    </div>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <div class="p-3 rounded card-ml import-preview-card">
+                      <span class="import-preview-card-label">
+                        <img class="import-preview-card-logo" src="assets/images/canais/mercado-livre.png" alt="" width="72" height="22">
+                        Flex
+                      </span>
+                      <div class="import-preview-card-value" id="imp-col-flex">0</div>
+                    </div>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <div class="p-3 rounded card-avulso import-preview-card">
+                      <span class="import-preview-card-label">Avulso</span>
+                      <div class="import-preview-card-value" id="imp-col-avulso">0</div>
+                    </div>
+                  </div>
+                  <div class="col-6 col-md-3">
+                    <div class="p-3 rounded card-total import-preview-card">
+                      <span class="import-preview-card-label">Total</span>
+                      <div class="import-preview-card-value" id="imp-col-total">0</div>
+                    </div>
+                  </div>
+                </div>
+                <div class="row g-2">
+                  <div class="col-6">
+                    <div class="p-3 rounded bg-body-secondary import-preview-card import-preview-card-meta">
+                      <span class="import-preview-card-label text-muted">Já existiam</span>
+                      <div class="import-preview-card-value text-body" id="imp-col-pular">0</div>
+                    </div>
+                  </div>
+                  <div class="col-6">
+                    <div class="p-3 rounded bg-danger-subtle import-preview-card import-preview-card-meta">
+                      <span class="import-preview-card-label text-danger">Erros</span>
+                      <div class="import-preview-card-value text-danger" id="imp-col-erro">0</div>
+                    </div>
+                  </div>
+                </div>
               </div>
               <p class="small text-muted mb-2">
                 Endereços completos: <strong id="imp-col-end-ok">0</strong> ·
@@ -453,7 +526,7 @@
       </div>
     </div>
 
-    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=10"></script>
+    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=11"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>
