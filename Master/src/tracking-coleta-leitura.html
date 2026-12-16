@@ -411,7 +411,11 @@
               </div>
               <div id="import-coleta-loading" class="d-none text-center py-3">
                 <div class="spinner-border text-primary" role="status" aria-hidden="true"></div>
-                <p class="mt-2 mb-0 text-muted" id="import-coleta-loading-txt">Analisando arquivo…</p>
+                <p class="mt-2 mb-1 text-muted" id="import-coleta-loading-txt">Analisando arquivo…</p>
+                <p class="small mb-1 d-none" id="import-coleta-loading-progress-txt">0/0</p>
+                <div class="progress mx-auto d-none" id="import-coleta-loading-progress" style="height: 8px; max-width: 280px;">
+                  <div id="import-coleta-loading-bar" class="progress-bar" role="progressbar" style="width: 0%" aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
               </div>
             </div>
 
@@ -438,7 +442,7 @@
                   </div>
                   <div class="col-6 col-md-3">
                     <div class="p-3 rounded card-avulso import-preview-card">
-                      <span class="import-preview-card-label">Avulso</span>
+                      <span class="import-preview-card-label">Pot. avulso</span>
                       <div class="import-preview-card-value" id="imp-col-avulso">0</div>
                     </div>
                   </div>
@@ -467,6 +471,14 @@
               <p class="small text-muted mb-2">
                 Endereços completos: <strong id="imp-col-end-ok">0</strong> ·
                 incompletos: <strong id="imp-col-end-parcial">0</strong>
+              </p>
+              <div class="d-flex flex-wrap gap-2 mb-2" id="import-coleta-preview-filtros" role="group" aria-label="Filtro do preview">
+                <button type="button" class="btn btn-sm btn-primary" data-import-filtro="todas">Todas</button>
+                <button type="button" class="btn btn-sm btn-soft-secondary" data-import-filtro="gravar">A gravar</button>
+                <button type="button" class="btn btn-sm btn-soft-secondary" data-import-filtro="erros">Erros</button>
+              </div>
+              <p class="small text-danger mb-2 d-none" id="import-coleta-potencial-avulso-hint">
+                Códigos que não são Shopee/Flex aparecem como erro. Lance esses avulsos fora da importação.
               </p>
               <div class="table-responsive" style="max-height: 320px;">
                 <table class="table table-sm table-hover align-middle mb-0">
@@ -526,7 +538,7 @@
       </div>
     </div>
 
-    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=11"></script>
+    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=13"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>

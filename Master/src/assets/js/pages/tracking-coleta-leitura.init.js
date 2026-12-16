@@ -2806,6 +2806,8 @@ if (duplicado) {
   window.addEventListener("beforeunload", stopScanner);
   // ---------- Importar arquivo de coleta (CSV/XLSX) ----------
   let IMPORT_COLETA_PREVIEW = null;
+  let IMPORT_COLETA_PREVIEW_FILTRO = "todas";
+  let IMPORT_COLETA_ANALYZE_GEN = 0;
   let IMPORT_COLETA_GEO_RUNNING = false;
   let IMPORT_COLETA_GEO_GEN = 0;
 
@@ -2855,12 +2857,21 @@ if (duplicado) {
   function setImportColetaLoading(ativo, texto) {
     const box = qs("#import-coleta-loading");
     const txt = qs("#import-coleta-loading-txt");
+    const progWrap = qs("#import-coleta-loading-progress");
+    const progTxt = qs("#import-coleta-loading-progress-txt");
+    const bar = qs("#import-coleta-loading-bar");
     const fileInput = qs("#importColetaFile");
     const btnAnalisar = qs("#btnImportColetaAnalisar");
     const btnConfirmar = qs("#btnImportColetaConfirmar");
     const btnVoltar = qs("#btnImportColetaVoltar");
     box?.classList.toggle("d-none", !ativo);
     if (txt && texto) txt.textContent = texto;
+    if (!ativo) {
+      progWrap?.classList.add("d-none");
+      progTxt?.classList.add("d-none");
+      if (bar) bar.style.width = "0%";
+      if (progTxt) progTxt.textContent = "0/0";
+    }
     if (fileInput) fileInput.disabled = !!ativo;
     if (btnAnalisar) {
       btnAnalisar.disabled = !!ativo;
@@ -2873,13 +2884,127 @@ if (duplicado) {
     if (btnVoltar) btnVoltar.disabled = !!ativo;
   }
 
+  function setImportColetaProgress(done, total) {
+    const progWrap = qs("#import-coleta-loading-progress");
+    const progTxt = qs("#import-coleta-loading-progress-txt");
+    const bar = qs("#import-coleta-loading-bar");
+    const t = Math.max(0, Number(total) || 0);
+    const d = Math.max(0, Number(done) || 0);
+    progWrap?.classList.remove("d-none");
+    progTxt?.classList.remove("d-none");
+    if (progTxt) progTxt.textContent = t > 0 ? `${d}/${t}` : "Preparando…";
+    const pct = t > 0 ? Math.min(100, Math.round((d / t) * 100)) : 0;
+    if (bar) {
+      bar.style.width = `${pct}%`;
+      bar.setAttribute("aria-valuenow", String(pct));
+    }
+  }
+
+  function filtrarLinhasPreview(linhas, filtro) {
+    const list = Array.isArray(linhas) ? linhas : [];
+    if (filtro === "gravar") {
+      return list.filter((l) => l.acao === "importar" || l.acao === "adotar");
+    }
+    if (filtro === "erros") {
+      return list.filter((l) => l.acao === "erro");
+    }
+    return list;
+  }
+
+  function renderImportColetaPreviewTabela() {
+    const data = IMPORT_COLETA_PREVIEW || {};
+    const tbody = qs("#import-coleta-preview-tbody");
+    if (!tbody) return;
+    const filtro = IMPORT_COLETA_PREVIEW_FILTRO || "todas";
+    const linhas = filtrarLinhasPreview(data.linhas, filtro);
+    const limiar = filtro === "erros" ? 500 : 80;
+    const amostra = linhas.slice(0, limiar);
+    const hint = qs("#import-coleta-potencial-avulso-hint");
+    const nPot = Number(data.total_erro_potencial_avulso || 0);
+    hint?.classList.toggle("d-none", !(filtro === "erros" && nPot > 0));
+    tbody.innerHTML = amostra
+      .map((l) => {
+        const codigo = escAttr((l.codigo_exibicao || l.pacote || "").toString().slice(0, 40));
+        const servico = escAttr(l.servico || "—");
+        const motivo = escAttr(l.motivo || (l.endereco?.endereco_formatado || "—"));
+        const pot =
+          l.erro_tipo === "potencial_avulso"
+            ? ' <span class="badge bg-warning-subtle text-warning">Potencial avulso</span>'
+            : "";
+        return `<tr>
+          <td>${escAttr(l.linha ?? "")}</td>
+          <td class="font-monospace">${codigo}</td>
+          <td>${servico}</td>
+          <td>${acaoBadge(l.acao)}${pot}</td>
+          <td class="small">${motivo}</td>
+        </tr>`;
+      })
+      .join("");
+    if (linhas.length > amostra.length) {
+      tbody.innerHTML += `<tr><td colspan="5" class="text-muted small">… e mais ${linhas.length - amostra.length} linhas</td></tr>`;
+    }
+    if (!linhas.length) {
+      tbody.innerHTML = `<tr><td colspan="5" class="text-muted small">Nenhuma linha neste filtro.</td></tr>`;
+    }
+  }
+
+  function setImportColetaFiltro(filtro) {
+    IMPORT_COLETA_PREVIEW_FILTRO = filtro || "todas";
+    qs("#import-coleta-preview-filtros")
+      ?.querySelectorAll("[data-import-filtro]")
+      .forEach((btn) => {
+        const ativo = btn.getAttribute("data-import-filtro") === IMPORT_COLETA_PREVIEW_FILTRO;
+        btn.classList.toggle("btn-primary", ativo);
+        btn.classList.toggle("btn-soft-secondary", !ativo);
+      });
+    renderImportColetaPreviewTabela();
+  }
+
+  async function pollImportColetaPreview(jobId, analyzeGen) {
+    const url = `${getBaseUrl()}/coletas/import/preview/${encodeURIComponent(jobId)}`;
+    const started = Date.now();
+    const maxMs = 10 * 60 * 1000;
+    const stillActive = () => analyzeGen === IMPORT_COLETA_ANALYZE_GEN;
+    while (Date.now() - started < maxMs) {
+      if (!stillActive()) return null;
+      const r = await fetch(url, { credentials: "include" });
+      if (!stillActive()) return null;
+      if (r.status === 401) {
+        location.href = "login.html";
+        return null;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const detail = data?.detail || data?.message || "Falha ao consultar a análise.";
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      if (!stillActive()) return null;
+      setImportColetaProgress(data.done, data.total);
+      if (data.status === "done") {
+        if (!data.result) {
+          // Snapshot incompleto: continua o poll.
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          continue;
+        }
+        return data.result;
+      }
+      if (data.status === "error") {
+        throw new Error(data.message || "Falha ao analisar o arquivo. Analise novamente.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    throw new Error("A análise demorou demais. Analise novamente.");
+  }
+
   function openImportColetaModal() {
     const baseNome = qs("#selBase")?.value;
     if (!baseNome) {
       toast(typeof window.ownerTerm === "function" ? window.ownerTerm("selecione_a_base") : "Selecione a base antes de importar.", false);
       return;
     }
+    IMPORT_COLETA_ANALYZE_GEN += 1;
     IMPORT_COLETA_PREVIEW = null;
+    IMPORT_COLETA_PREVIEW_FILTRO = "todas";
     const file = qs("#importColetaFile");
     if (file) file.value = "";
     const label = qs("#import-coleta-base-label");
@@ -2889,6 +3014,7 @@ if (duplicado) {
     const totaisEl = qs("#import-coleta-result-totais");
     if (totaisEl) totaisEl.textContent = "";
     setImportColetaLoading(false);
+    setImportColetaFiltro("todas");
     setImportColetaStep("file");
     importColetaModal()?.show();
   }
@@ -2912,52 +3038,40 @@ if (duplicado) {
       toast("Escolha um arquivo CSV ou Excel.", false);
       return;
     }
+    const analyzeGen = ++IMPORT_COLETA_ANALYZE_GEN;
     setImportColetaStep("file");
     setImportColetaLoading(true, `Analisando ${file.name}…`);
+    setImportColetaProgress(0, 0);
     try {
       const fd = new FormData();
       fd.append("file", file);
       const url = `${getBaseUrl()}/coletas/import/preview?base=${encodeURIComponent(baseNome)}`;
       const r = await fetch(url, { method: "POST", credentials: "include", body: fd });
+      if (analyzeGen !== IMPORT_COLETA_ANALYZE_GEN) return;
       if (r.status === 401) {
         location.href = "login.html";
         return;
       }
-      const data = await r.json().catch(() => ({}));
+      const start = await r.json().catch(() => ({}));
       if (!r.ok) {
-        const detail = data?.detail || data?.message || "Falha ao analisar o arquivo.";
+        const detail = start?.detail || start?.message || "Falha ao analisar o arquivo.";
         throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
       }
+      const jobId = start?.job_id;
+      if (!jobId) throw new Error("Resposta inválida da análise. Analise novamente.");
+      const data = await pollImportColetaPreview(jobId, analyzeGen);
+      if (analyzeGen !== IMPORT_COLETA_ANALYZE_GEN) return;
+      if (!data) return;
       IMPORT_COLETA_PREVIEW = data;
       qs("#imp-col-total").textContent = data.total_importar ?? 0;
       qs("#imp-col-flex").textContent = data.total_flex ?? 0;
       qs("#imp-col-shopee").textContent = data.total_shopee ?? 0;
-      qs("#imp-col-avulso").textContent = data.total_avulso ?? 0;
+      qs("#imp-col-avulso").textContent = data.total_erro_potencial_avulso ?? data.total_avulso ?? 0;
       qs("#imp-col-pular").textContent = data.total_pular ?? 0;
       qs("#imp-col-erro").textContent = data.total_erro ?? 0;
       qs("#imp-col-end-ok").textContent = data.enderecos_completos ?? 0;
       qs("#imp-col-end-parcial").textContent = data.enderecos_incompletos ?? 0;
-      const tbody = qs("#import-coleta-preview-tbody");
-      const linhas = Array.isArray(data.linhas) ? data.linhas : [];
-      // Mostra no máximo 80 linhas no preview para não travar o DOM
-      const amostra = linhas.slice(0, 80);
-      tbody.innerHTML = amostra
-        .map((l) => {
-          const codigo = escAttr((l.codigo_exibicao || l.pacote || "").toString().slice(0, 28));
-          const servico = escAttr(l.servico || "—");
-          const motivo = escAttr(l.motivo || (l.endereco?.endereco_formatado || "—"));
-          return `<tr>
-          <td>${escAttr(l.linha ?? "")}</td>
-          <td class="font-monospace">${codigo}</td>
-          <td>${servico}</td>
-          <td>${acaoBadge(l.acao)}</td>
-          <td class="small">${motivo}</td>
-        </tr>`;
-        })
-        .join("");
-      if (linhas.length > amostra.length) {
-        tbody.innerHTML += `<tr><td colspan="5" class="text-muted small">… e mais ${linhas.length - amostra.length} linhas</td></tr>`;
-      }
+      setImportColetaFiltro(Number(data.total_erro_potencial_avulso || 0) > 0 ? "erros" : "todas");
       setImportColetaLoading(false);
       setImportColetaStep("preview");
       if (!(data.total_importar > 0)) {
@@ -2966,8 +3080,9 @@ if (duplicado) {
         qs("#btnImportColetaConfirmar")?.removeAttribute("disabled");
       }
     } catch (err) {
+      if (analyzeGen !== IMPORT_COLETA_ANALYZE_GEN) return;
       setImportColetaLoading(false);
-      toast(err?.message || "Falha ao analisar o arquivo.", false);
+      toast(err?.message || "Falha ao analisar o arquivo. Analise novamente.", false);
     }
   }
 
@@ -3218,14 +3333,24 @@ if (duplicado) {
   qs("#btnImportColetaAnalisar")?.addEventListener("click", () => analisarImportColeta());
   qs("#btnImportColetaConfirmar")?.addEventListener("click", () => confirmarImportColeta());
   qs("#btnImportColetaVoltar")?.addEventListener("click", () => {
+    IMPORT_COLETA_ANALYZE_GEN += 1;
     IMPORT_COLETA_PREVIEW = null;
     setImportColetaLoading(false);
     setImportColetaStep("file");
   });
   qs("#btnImportColetaFechar")?.addEventListener("click", () => {
+    IMPORT_COLETA_ANALYZE_GEN += 1;
     if (IMPORT_COLETA_GEO_RUNNING) {
       toast("Importação ok. Mapa segue em segundo plano.", true);
     }
+  });
+  document.getElementById("modalImportColeta")?.addEventListener("hidden.bs.modal", () => {
+    IMPORT_COLETA_ANALYZE_GEN += 1;
+  });
+  qs("#import-coleta-preview-filtros")?.addEventListener("click", (ev) => {
+    const btn = ev.target?.closest?.("[data-import-filtro]");
+    if (!btn) return;
+    setImportColetaFiltro(btn.getAttribute("data-import-filtro") || "todas");
   });
   // Ao escolher o arquivo, inicia a análise com feedback de carregamento.
   qs("#importColetaFile")?.addEventListener("change", () => {
