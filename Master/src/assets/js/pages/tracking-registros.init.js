@@ -753,12 +753,69 @@ function augmentEntregadoresFromRows(rows){
     return normalizeEventoKey(evento) === "devolucao";
   }
 
+  function isEventoComprovanteCandidavel(evento) {
+    return isEventoEntrega(evento) || isEventoAusencia(evento) || isEventoDevolucao(evento);
+  }
+
   function findLastHistoricoIndexByKeys(historico, matcher) {
     var last = -1;
     (historico || []).forEach(function(item, index) {
       if (matcher(item.evento)) last = index;
     });
     return last;
+  }
+
+  function buildShareDetalhePacoteTexto(saida, detailNested, historico, candidavelIndex) {
+    var codigo = String((saida && (saida.codigo_exibicao || saida.codigo)) || "").trim() || "—";
+    var status = String((saida && saida.status) || "").trim();
+    var servico = String((saida && saida.servico) || "").trim();
+    var entregador = String((saida && (saida.entregador || saida.executor_nome)) || "").trim();
+    var item = candidavelIndex >= 0 && historico ? historico[candidavelIndex] : null;
+    var eventoLabel = item
+      ? (item.plataforma && item.acao_label
+          ? String(item.acao_label)
+          : labelEventoHistorico(item.evento, item.acao_label))
+      : "";
+    var quando = item && item.timestamp ? fmtDt(item.timestamp) : "";
+    var recebidoPor = String((item && item.recebido_por) || (detailNested && detailNested.nome_recebedor) || "").trim();
+    var obs = String((item && item.observacao_ocorrencia) || "").trim();
+    var porQuem = String((item && item.usuario_nome) || "").trim();
+    return [
+      status ? ("Comprovante — " + status) : "Comprovante",
+      "Código: " + codigo,
+      servico ? ("Serviço: " + servico) : null,
+      eventoLabel ? ("Evento: " + eventoLabel) : null,
+      quando ? ("Data/hora: " + quando) : null,
+      recebidoPor ? ("Recebido por: " + recebidoPor) : null,
+      entregador ? ("Motoboy: " + entregador) : null,
+      porQuem ? ("Registrado por: " + porQuem) : null,
+      obs ? ("Observação: " + obs) : null
+    ].filter(Boolean).join("\n");
+  }
+
+  async function compartilharComprovanteTexto(texto, titulo) {
+    var title = titulo || "Comprovante";
+    var message = String(texto || "").trim();
+    if (!message) {
+      notify("Nada para compartilhar.", "error");
+      return;
+    }
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: title, text: message });
+        return;
+      }
+    } catch (err) {
+      if (err && (err.name === "AbortError" || err.name === "NotAllowedError")) return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(message);
+        notify("Texto do comprovante copiado.", "success");
+        return;
+      }
+    } catch (_) {}
+    notify("Não foi possível compartilhar o texto.", "error");
   }
 
   var ACTION_BADGE_MAP = {
@@ -2226,6 +2283,8 @@ function setupPagerEvents() {
       var galleryPhotos = flattenAllPhotos(photoGroups);
       var exportIndex = indexExportUltimoEvento(historico, photoGroups);
       var hasPhotos = Object.keys(photoGroups).some(function(k) { return photoGroups[k] && photoGroups[k].length; });
+      var candidavelComprovanteIndex = findLastHistoricoIndexByKeys(historico, isEventoComprovanteCandidavel);
+      var podeCompartilharComprovante = candidavelComprovanteIndex >= 0;
 
       var timelineHtml = buildTimeline(historico, {
         detailNested: d,
@@ -2243,7 +2302,7 @@ function setupPagerEvents() {
       if (podeLiberar) {
         acoesHtml += '<button type="button" class="btn btn-sm btn-warning" id="btn-liberar-nova-tentativa">Liberar nova tentativa</button>';
       }
-      if (hasPhotos) {
+      if (podeCompartilharComprovante) {
         acoesHtml += '<button type="button" class="btn btn-sm btn-outline-primary" id="btn-export-comprovante">Baixar / compartilhar comprovante</button>';
       }
       if (podeReverterCancelado) {
@@ -2459,7 +2518,13 @@ function setupPagerEvents() {
       if (btnExport) {
         btnExport.addEventListener("click", function() {
           btnExport.disabled = true;
-          baixarOuCompartilharComprovante(idSaida, exportIndex).finally(function() {
+          var done = hasPhotos
+            ? baixarOuCompartilharComprovante(idSaida, exportIndex)
+            : compartilharComprovanteTexto(
+                buildShareDetalhePacoteTexto(saida, d, historico, candidavelComprovanteIndex),
+                saida.status ? ("Comprovante — " + saida.status) : "Comprovante"
+              );
+          Promise.resolve(done).finally(function() {
             btnExport.disabled = false;
           });
         });
