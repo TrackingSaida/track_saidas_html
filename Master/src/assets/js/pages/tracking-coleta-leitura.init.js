@@ -2962,12 +2962,10 @@ if (duplicado) {
     if (!tbody) return;
     const filtro = IMPORT_COLETA_PREVIEW_FILTRO || "todas";
     const linhas = filtrarLinhasPreview(data.linhas, filtro);
-    const limiar = filtro === "erros" ? 500 : 80;
-    const amostra = linhas.slice(0, limiar);
     const hint = qs("#import-coleta-potencial-avulso-hint");
     const nPot = Number(data.total_erro_potencial_avulso || 0);
     hint?.classList.toggle("d-none", !(filtro === "erros" && nPot > 0));
-    tbody.innerHTML = amostra
+    tbody.innerHTML = linhas
       .map((l) => {
         const codigo = escAttr((l.codigo_exibicao || l.pacote || "").toString().slice(0, 40));
         const servico = escAttr(l.servico || "—");
@@ -2985,9 +2983,6 @@ if (duplicado) {
         </tr>`;
       })
       .join("");
-    if (linhas.length > amostra.length) {
-      tbody.innerHTML += `<tr><td colspan="5" class="text-muted small">… e mais ${linhas.length - amostra.length} linhas</td></tr>`;
-    }
     if (!linhas.length) {
       tbody.innerHTML = `<tr><td colspan="5" class="text-muted small">Nenhuma linha neste filtro.</td></tr>`;
     }
@@ -3116,6 +3111,11 @@ if (duplicado) {
       qs("#imp-col-erro").textContent = data.total_erro ?? 0;
       qs("#imp-col-end-ok").textContent = data.enderecos_completos ?? 0;
       qs("#imp-col-end-parcial").textContent = data.enderecos_incompletos ?? 0;
+      const nAnalisadas = Number(data.total_linhas ?? (data.linhas || []).length ?? 0);
+      const nIgnoradas = Number(data.linhas_ignoradas_vazias || 0);
+      qs("#imp-col-analisadas").textContent = String(nAnalisadas);
+      qs("#imp-col-ignoradas").textContent = String(nIgnoradas);
+      qs("#import-coleta-ignoradas-wrap")?.classList.toggle("d-none", !(nIgnoradas > 0));
       setImportColetaFiltro(Number(data.total_erro_potencial_avulso || 0) > 0 ? "erros" : "todas");
       setImportColetaLoading(false);
       setImportColetaStep("preview");
