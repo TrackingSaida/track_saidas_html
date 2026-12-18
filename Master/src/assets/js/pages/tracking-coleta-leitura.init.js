@@ -2808,8 +2808,53 @@ if (duplicado) {
   let IMPORT_COLETA_PREVIEW = null;
   let IMPORT_COLETA_PREVIEW_FILTRO = "todas";
   let IMPORT_COLETA_ANALYZE_GEN = 0;
+  let IMPORT_COLETA_CONFIRM_GEN = 0;
   let IMPORT_COLETA_GEO_RUNNING = false;
   let IMPORT_COLETA_GEO_GEN = 0;
+
+  function friendlyImportColetaError(err, fallback) {
+    const fb = fallback || "Falha na importação. Tente novamente.";
+    let msg = "";
+    if (typeof err === "string") msg = err;
+    else if (err && typeof err.message === "string") msg = err.message;
+    msg = String(msg || "").trim();
+    if (!msg || msg === "[object Object]") return fb;
+    const lower = msg.toLowerCase();
+    if (lower === "network error" || lower.includes("network error") || lower.includes("failed to fetch")) {
+      return "A conexão falhou. Tente novamente.";
+    }
+    if (lower.includes("timeout") || lower.includes("timed out") || lower.includes("demorou demais")) {
+      return lower.includes("demorou demais") ? msg : "A operação demorou demais. Tente novamente.";
+    }
+    return msg;
+  }
+
+  function setImportColetaConfirmProgress(ativo, done, total) {
+    const wrap = qs("#import-coleta-confirm-progress");
+    const txt = qs("#import-coleta-confirm-progress-txt");
+    const bar = qs("#import-coleta-confirm-bar");
+    wrap?.classList.toggle("d-none", !ativo);
+    if (!ativo) {
+      if (txt) txt.textContent = "0/0";
+      if (bar) {
+        bar.style.width = "0%";
+        bar.setAttribute("aria-valuenow", "0");
+        bar.dataset.maxPct = "0";
+      }
+      return;
+    }
+    const t = Math.max(0, Number(total) || 0);
+    const d = Math.max(0, Number(done) || 0);
+    if (txt) txt.textContent = t > 0 ? `${d}/${t}` : "Preparando…";
+    const pctRaw = t > 0 ? Math.min(100, Math.round((d / t) * 100)) : 0;
+    const prev = Number(bar?.dataset?.maxPct || 0);
+    const pct = Math.max(prev, pctRaw);
+    if (bar) {
+      bar.dataset.maxPct = String(pct);
+      bar.style.width = `${pct}%`;
+      bar.setAttribute("aria-valuenow", String(pct));
+    }
+  }
 
   function importColetaModal() {
     const el = qs("#modalImportColeta");
@@ -3082,7 +3127,10 @@ if (duplicado) {
     } catch (err) {
       if (analyzeGen !== IMPORT_COLETA_ANALYZE_GEN) return;
       setImportColetaLoading(false);
-      toast(err?.message || "Falha ao analisar o arquivo. Analise novamente.", false);
+      toast(
+        friendlyImportColetaError(err, "Falha ao analisar o arquivo. Analise novamente."),
+        false
+      );
     }
   }
 
@@ -3210,15 +3258,52 @@ if (duplicado) {
     }
   }
 
+  async function pollImportColetaConfirm(jobId, confirmGen) {
+    const url = `${getBaseUrl()}/coletas/import/confirmar/${encodeURIComponent(jobId)}`;
+    const started = Date.now();
+    const maxMs = 15 * 60 * 1000;
+    const stillActive = () => confirmGen === IMPORT_COLETA_CONFIRM_GEN;
+    while (Date.now() - started < maxMs) {
+      if (!stillActive()) return null;
+      const r = await fetch(url, { credentials: "include" });
+      if (!stillActive()) return null;
+      if (r.status === 401) {
+        location.href = "login.html";
+        return null;
+      }
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        const detail = data?.detail || data?.message || "Falha ao consultar a confirmação.";
+        throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
+      }
+      if (!stillActive()) return null;
+      setImportColetaConfirmProgress(true, data.done, data.total);
+      if (data.status === "done") {
+        if (!data.result) {
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          continue;
+        }
+        return data.result;
+      }
+      if (data.status === "error") {
+        throw new Error(data.message || "Falha ao confirmar a importação. Tente novamente.");
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    throw new Error("A confirmação demorou demais. Tente novamente.");
+  }
+
   async function confirmarImportColeta() {
     const baseNome = qs("#selBase")?.value;
     if (!baseNome || !IMPORT_COLETA_PREVIEW) return;
+    const confirmGen = ++IMPORT_COLETA_CONFIRM_GEN;
     const btn = qs("#btnImportColetaConfirmar");
     if (btn) {
       btn.disabled = true;
-      btn.textContent = "Confirmando…";
+      btn.textContent = "Gravando…";
     }
     qs("#btnImportColetaVoltar") && (qs("#btnImportColetaVoltar").disabled = true);
+    setImportColetaConfirmProgress(true, 0, 0);
     try {
       const linhas = (IMPORT_COLETA_PREVIEW.linhas || []).filter((l) =>
         ["importar", "adotar"].includes(l.acao)
@@ -3234,15 +3319,21 @@ if (duplicado) {
         headers: { "Content-Type": "application/json", Accept: "application/json" },
         body: JSON.stringify(body),
       });
+      if (confirmGen !== IMPORT_COLETA_CONFIRM_GEN) return;
       if (r.status === 401) {
         location.href = "login.html";
         return;
       }
-      const data = await r.json().catch(() => ({}));
+      const start = await r.json().catch(() => ({}));
       if (!r.ok) {
-        const detail = data?.detail || data?.message || "Falha ao confirmar.";
+        const detail = start?.detail || start?.message || "Falha ao confirmar.";
         throw new Error(typeof detail === "string" ? detail : JSON.stringify(detail));
       }
+      const jobId = start?.job_id;
+      if (!jobId) throw new Error("Resposta inválida da confirmação. Tente novamente.");
+      const data = await pollImportColetaConfirm(jobId, confirmGen);
+      if (confirmGen !== IMPORT_COLETA_CONFIRM_GEN) return;
+      if (!data) return;
       const inseridos = Number(data.inseridos || 0);
       const adotados = Number(data.adotados || 0);
       const pulados = Number(data.pulados || 0);
@@ -3318,14 +3409,21 @@ if (duplicado) {
         btn.disabled = false;
         btn.textContent = "Confirmar";
       }
+      setImportColetaConfirmProgress(false);
       const geoIds = Array.isArray(data.geocode_pendentes) ? data.geocode_pendentes : [];
       await geocodeImportLotes(geoIds);
     } catch (err) {
-      toast(err?.message || "Falha ao confirmar importação.", false);
+      if (confirmGen !== IMPORT_COLETA_CONFIRM_GEN) return;
+      setImportColetaConfirmProgress(false);
+      toast(
+        friendlyImportColetaError(err, "Falha ao confirmar a importação. Tente novamente."),
+        false
+      );
       if (btn) {
         btn.disabled = false;
         btn.textContent = "Confirmar";
       }
+      qs("#btnImportColetaVoltar") && (qs("#btnImportColetaVoltar").disabled = false);
     }
   }
 
@@ -3334,18 +3432,22 @@ if (duplicado) {
   qs("#btnImportColetaConfirmar")?.addEventListener("click", () => confirmarImportColeta());
   qs("#btnImportColetaVoltar")?.addEventListener("click", () => {
     IMPORT_COLETA_ANALYZE_GEN += 1;
+    IMPORT_COLETA_CONFIRM_GEN += 1;
     IMPORT_COLETA_PREVIEW = null;
     setImportColetaLoading(false);
+    setImportColetaConfirmProgress(false);
     setImportColetaStep("file");
   });
   qs("#btnImportColetaFechar")?.addEventListener("click", () => {
     IMPORT_COLETA_ANALYZE_GEN += 1;
+    IMPORT_COLETA_CONFIRM_GEN += 1;
     if (IMPORT_COLETA_GEO_RUNNING) {
       toast("Importação ok. Mapa segue em segundo plano.", true);
     }
   });
   document.getElementById("modalImportColeta")?.addEventListener("hidden.bs.modal", () => {
     IMPORT_COLETA_ANALYZE_GEN += 1;
+    IMPORT_COLETA_CONFIRM_GEN += 1;
   });
   qs("#import-coleta-preview-filtros")?.addEventListener("click", (ev) => {
     const btn = ev.target?.closest?.("[data-import-filtro]");
