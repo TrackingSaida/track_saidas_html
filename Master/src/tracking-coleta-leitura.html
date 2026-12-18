@@ -468,6 +468,12 @@
                   </div>
                 </div>
               </div>
+              <p class="small text-muted mb-2" id="import-coleta-linhas-resumo">
+                Analisadas: <strong id="imp-col-analisadas">0</strong>
+                <span id="import-coleta-ignoradas-wrap" class="d-none">
+                  · ignoradas <strong id="imp-col-ignoradas">0</strong> vazias
+                </span>
+              </p>
               <p class="small text-muted mb-2">
                 Endereços completos: <strong id="imp-col-end-ok">0</strong> ·
                 incompletos: <strong id="imp-col-end-parcial">0</strong>
@@ -480,7 +486,7 @@
               <p class="small text-danger mb-2 d-none" id="import-coleta-potencial-avulso-hint">
                 Códigos que não são Shopee/Flex aparecem como erro. Lance esses avulsos fora da importação.
               </p>
-              <div class="table-responsive" style="max-height: 320px;">
+              <div class="table-responsive" style="max-height: min(60vh, 520px);">
                 <table class="table table-sm table-hover align-middle mb-0">
                   <thead class="table-light sticky-top">
                     <tr>
@@ -545,7 +551,7 @@
       </div>
     </div>
 
-    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=14"></script>
+    <script src="assets/js/pages/tracking-coleta-leitura.init.js?v=15"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>
