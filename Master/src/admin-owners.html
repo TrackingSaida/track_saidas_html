@@ -3,7 +3,7 @@
 <head>
     @@include("partials/title-meta.html", {"title": "Owners"})
     @@include("partials/head-css.html")
-    <link href="assets/css/admin-owners.css?v=2" rel="stylesheet" type="text/css" />
+    <link href="assets/css/admin-owners.css?v=3" rel="stylesheet" type="text/css" />
 </head>
 
 <body>
@@ -54,6 +54,7 @@
                                 <tr>
                                     <th style="width:56px;">Sel.</th>
                                     <th>Sub-base</th>
+                                    <th>Criação</th>
                                     <th>Tipo</th>
                                     <th>Username</th>
                                     <th>E-mail</th>
@@ -160,6 +161,12 @@
                     <label class="form-label" for="ownerNomeFantasia">Nome fantasia</label>
                     <input type="text" id="ownerNomeFantasia" class="form-control" placeholder="Ex.: MBI LOG Transportes">
                     <div class="form-text">Aparece em relatórios, etiquetas e no demonstrativo de cobrança.</div>
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="ownerCriadoEm">Data de criação</label>
+                    <input type="date" id="ownerCriadoEm" class="form-control" aria-describedby="ownerCriadoEmHelp">
+                    <div class="invalid-feedback">A data de criação não pode ser futura.</div>
+                    <div class="form-text" id="ownerCriadoEmHelp">Início da parceria com o Rotevo. Usada na felicitação anual e nos alertas de antecedência.</div>
                   </div>
                 </div>
                 <div class="of-rows mt-3">
@@ -381,7 +388,7 @@
 </div>
 
 <script src="assets/js/pages/logo-crop-modal.js?v=1.0"></script>
-<script src="assets/js/pages/admin-owners.js?v=1.5"></script>
+<script src="assets/js/pages/admin-owners.js?v=1.6"></script>
 
 </body>
 </html>

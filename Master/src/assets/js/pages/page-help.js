@@ -185,8 +185,8 @@
     },
     "admin-owners.html": {
       title: "Contas",
-      body: "Administração das contas da plataforma.",
-      steps: ["Busque a conta.", "Abra o detalhe para ajustes."],
+      body: "Administração das contas da plataforma, inclusive a data de criação da parceria.",
+      steps: ["Busque a conta.", "Abra o detalhe para ajustes.", "Confira ou informe a data de criação."],
       guia: "tracking-guia-usuario.html",
     },
   };

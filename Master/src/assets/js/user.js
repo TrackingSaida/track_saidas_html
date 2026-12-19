@@ -166,7 +166,7 @@
       window.applyOwnerLabels();
     }
 
-    maybeShowAniversarioGreeting(user);
+    void maybeShowGreetings(user);
     return user;
   }
 
@@ -192,45 +192,127 @@
       .replace(/"/g, "&quot;");
   }
 
-  function maybeShowAniversarioGreeting(user) {
-    const aniv = user && user.aniversario;
-    if (!aniv || !aniv.titulo || !aniv.mensagem) return;
-    if (user.must_change_password === true) return;
-    if (isOnLoginPage()) return;
+  function waitForSwal() {
+    if (window.Swal) return Promise.resolve();
+    return new Promise((resolve) => {
+      setTimeout(resolve, 300);
+    });
+  }
 
-    const uid = user.id;
-    if (uid == null) return;
+  function showGreetingSwal(opts) {
+    return waitForSwal().then(() => {
+      if (!window.Swal) return;
+      return Swal.fire({
+        icon: opts.icon || "success",
+        title: opts.title,
+        html: opts.html,
+        confirmButtonText: opts.botao || "OK",
+      });
+    });
+  }
 
-    const key = `birthday_greeted_${uid}_${todaySaoPauloYmd()}`;
+  function markSeenOnce(key) {
     try {
-      if (localStorage.getItem(key)) return;
+      if (localStorage.getItem(key)) return false;
       // Marca antes do Swal: focus da janela pode refazer /auth/me.
       localStorage.setItem(key, "1");
+      return true;
     } catch (_) {
-      return;
+      return false;
     }
+  }
+
+  function maybeShowAniversarioGreeting(user) {
+    const aniv = user && user.aniversario;
+    if (!aniv || !aniv.titulo || !aniv.mensagem) return Promise.resolve();
+    if (user.must_change_password === true) return Promise.resolve();
+    if (isOnLoginPage()) return Promise.resolve();
+
+    const uid = user.id;
+    if (uid == null) return Promise.resolve();
+
+    const key = `birthday_greeted_${uid}_${todaySaoPauloYmd()}`;
+    if (!markSeenOnce(key)) return Promise.resolve();
 
     const titulo = String(aniv.titulo || "").trim() || "Feliz aniversário!";
     const mensagem = escapeHtmlAniv(aniv.mensagem).replace(/\n/g, "<br>");
     const botao = (aniv.botao || "OK").trim() || "OK";
 
-    const show = () => {
-      if (window.Swal) {
-        void Swal.fire({
-          icon: "success",
-          title: titulo,
-          html: `<div style="text-align:left;white-space:normal;line-height:1.5">${mensagem}</div>`,
-          confirmButtonText: botao,
-        });
-      }
-    };
+    return showGreetingSwal({
+      icon: "success",
+      title: titulo,
+      html: `<div style="text-align:left;white-space:normal;line-height:1.5">${mensagem}</div>`,
+      botao,
+    });
+  }
 
-    // Garante que Swal já carregou nas páginas que o incluem no fim do body.
-    if (window.Swal) {
-      show();
-    } else {
-      setTimeout(show, 300);
-    }
+  function maybeShowParceriaGreeting(user) {
+    const parceria = user && user.parceria;
+    if (!parceria || !parceria.titulo || !parceria.mensagem) return Promise.resolve();
+    if (user.must_change_password === true) return Promise.resolve();
+    if (isOnLoginPage()) return Promise.resolve();
+
+    const uid = user.id;
+    if (uid == null) return Promise.resolve();
+
+    const key = `partnership_greeted_${uid}_${todaySaoPauloYmd()}`;
+    if (!markSeenOnce(key)) return Promise.resolve();
+
+    const titulo = String(parceria.titulo || "").trim() || "Parceria com o Rotevo";
+    const mensagem = escapeHtmlAniv(parceria.mensagem).replace(/\n/g, "<br>");
+    const botao = (parceria.botao || "OK").trim() || "OK";
+
+    return showGreetingSwal({
+      icon: "success",
+      title: titulo,
+      html: `<div style="text-align:left;white-space:normal;line-height:1.5">${mensagem}</div>`,
+      botao,
+    });
+  }
+
+  function formatDateBrAuth(iso) {
+    const m = String(iso || "").slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
+  }
+
+  function maybeShowParceriaAlertasRoot(user) {
+    const alertas = user && user.parceria_alertas;
+    const itens = alertas && Array.isArray(alertas.itens) ? alertas.itens : [];
+    if (!alertas || !alertas.titulo || !itens.length) return Promise.resolve();
+    if (user.must_change_password === true) return Promise.resolve();
+    if (isOnLoginPage()) return Promise.resolve();
+    if (Number(user.role) !== 0) return Promise.resolve();
+
+    const uid = user.id;
+    if (uid == null) return Promise.resolve();
+
+    const key = `partnership_alert_root_${uid}_${todaySaoPauloYmd()}`;
+    if (!markSeenOnce(key)) return Promise.resolve();
+
+    const linhas = itens
+      .map((item) => {
+        const nome = escapeHtmlAniv(item.nome || "Operação");
+        const data = escapeHtmlAniv(formatDateBrAuth(item.data));
+        const dias = Number(item.dias_restantes);
+        const anos = Number(item.anos);
+        const tempo = anos === 1 ? "1 ano" : `${anos} anos`;
+        const diasLabel = dias === 1 ? "1 dia" : `${dias} dias`;
+        return `<li><strong>${nome}</strong> — ${data} · faltam ${diasLabel} · completa ${tempo}</li>`;
+      })
+      .join("");
+
+    return showGreetingSwal({
+      icon: "info",
+      title: String(alertas.titulo || "").trim() || "Aniversários de parceria se aproximando",
+      html: `<div style="text-align:left;white-space:normal;line-height:1.5"><p>Prepare o contato com estas operações:</p><ul style="padding-left:1.1rem;margin:0">${linhas}</ul></div>`,
+      botao: (alertas.botao || "Entendi").trim() || "Entendi",
+    });
+  }
+
+  async function maybeShowGreetings(user) {
+    await maybeShowAniversarioGreeting(user);
+    await maybeShowParceriaGreeting(user);
+    await maybeShowParceriaAlertasRoot(user);
   }
 
   /**

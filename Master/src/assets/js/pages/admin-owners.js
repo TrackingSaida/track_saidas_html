@@ -44,6 +44,23 @@ function escapeHtml(s) {
         .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+function formatDateBr(iso) {
+    const m = String(iso || "").slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : "—";
+}
+
+function todaySaoPauloYmd() {
+    try {
+        return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    } catch (_) {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const day = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${day}`;
+    }
+}
+
 function maskCep(value) {
     const d = onlyDigits(value).slice(0, 8);
     return d.length > 5 ? d.replace(/(\d{5})(\d{0,3})/, "$1-$2") : d;
@@ -271,6 +288,8 @@ function validarOwnerForm() {
     if (!email.value.trim() || !email.checkValidity()) marcar("ownerEmail");
     const valor = document.getElementById("ownerValor").value;
     if (valor === "" || Number(valor) < 0) marcar("ownerValor");
+    const criadoEm = (document.getElementById("ownerCriadoEm").value || "").trim();
+    if (criadoEm && criadoEm > todaySaoPauloYmd()) marcar("ownerCriadoEm");
 
     const s = lerSeller();
     if (s.cnpj && s.cnpj.length !== 11 && s.cnpj.length !== 14) marcar("ownerCnpj");
@@ -333,7 +352,7 @@ async function carregarSellerOwner(idOwner, seq) {
 async function loadOwners() {
     const tbody = document.getElementById("tbody-owners");
     tbody.innerHTML = `
-        <tr><td colspan="12" class="text-center py-4 text-muted">Carregando...</td></tr>
+        <tr><td colspan="13" class="text-center py-4 text-muted">Carregando...</td></tr>
     `;
 
     try {
@@ -346,7 +365,7 @@ async function loadOwners() {
 
     } catch (err) {
         tbody.innerHTML = `
-            <tr><td colspan="12" class="text-center text-danger py-4">Erro ao carregar owners.</td></tr>
+            <tr><td colspan="13" class="text-center text-danger py-4">Erro ao carregar owners.</td></tr>
         `;
     }
 }
@@ -402,6 +421,7 @@ function renderTable() {
                 <input type="checkbox" class="form-check-input row-select">
             </td>
             <td>${escapeHtml(o.sub_base)}${(o.cidade || o.estado) ? `<span class="of-local">${escapeHtml([o.cidade, o.estado].filter(Boolean).join("/"))}</span>` : ""}</td>
+            <td>${escapeHtml(formatDateBr(o.criado_em))}</td>
             <td>${(o.tipo_owner || "subbase") === "base" ? "Base" : "Subbase"}</td>
             <td>${o.username}</td>
             <td>${o.email}</td>
@@ -643,6 +663,7 @@ function openEdit(o) {
     document.getElementById("ownerTipo").value = (o.tipo_owner || "subbase").toLowerCase();
     document.getElementById("ownerUsername").value = o.username;
     document.getElementById("ownerNomeFantasia").value = o.nome_fantasia || "";
+    document.getElementById("ownerCriadoEm").value = o.criado_em ? String(o.criado_em).slice(0, 10) : "";
     document.getElementById("ownerEmail").value = o.email;
     document.getElementById("ownerContato").value = maskCellphone(o.contato || "");
     document.getElementById("ownerValor").value = Number(o.valor).toFixed(2);
@@ -709,7 +730,8 @@ document.getElementById("formOwner").addEventListener("submit", async (ev) => {
         confirmacao_saida_sessoes_habilitada: document.getElementById("ownerConfirmacaoSessoesToggle").checked,
         teste: document.getElementById("ownerTesteToggle").checked,
         ativo: document.getElementById("ownerAtivoToggle").checked,
-        tipo_owner: (document.getElementById("ownerTipo").value || "subbase").toLowerCase()
+        tipo_owner: (document.getElementById("ownerTipo").value || "subbase").toLowerCase(),
+        criado_em: (document.getElementById("ownerCriadoEm").value || "").trim() || null
     };
 
     try {
