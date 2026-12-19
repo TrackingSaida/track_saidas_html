@@ -150,6 +150,11 @@
 /* Lista: cidade/UF abaixo da sub-base */
 .of-local { display: block; font-size: 0.75rem; color: #64748B; }
 
+#tbl-owners td:nth-child(3) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Lista: endereço do owner selecionado */
 .of-endereco-painel {
   display: flex;
