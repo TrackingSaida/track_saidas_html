@@ -41,6 +41,7 @@
     const q = new URLSearchParams();
     if (params?.de)         q.set("de", params.de);
     if (params?.ate)        q.set("ate", params.ate);
+    if (params?.criterio_data) q.set("criterio_data", params.criterio_data);
     if (params?.base)       q.set("base", params.base);
     if (params?.entregador) q.set("entregador", params.entregador);
     if (Array.isArray(params?.status)) {

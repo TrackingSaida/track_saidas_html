@@ -221,6 +221,37 @@ function normalizeNomeKey(nome){
   // Elementos de página
   // =====================================================================
 
+  var CRITERIO_DATA_KEY = "registros_criterio_data";
+  var CRITERIO_DATA_OPERACIONAL = "operacional";
+  var CRITERIO_DATA_ENTRADA = "entrada";
+
+  function readCriterioDataStored() {
+    try {
+      var raw = (localStorage.getItem(CRITERIO_DATA_KEY) || "").trim().toLowerCase();
+      if (raw === CRITERIO_DATA_ENTRADA) return CRITERIO_DATA_ENTRADA;
+    } catch (_e) {}
+    return CRITERIO_DATA_OPERACIONAL;
+  }
+
+  function getCriterioData() {
+    var checked = document.querySelector('input[name="flt-criterio-data"]:checked');
+    var val = (checked && checked.value ? String(checked.value) : "").trim().toLowerCase();
+    if (val === CRITERIO_DATA_ENTRADA) return CRITERIO_DATA_ENTRADA;
+    return CRITERIO_DATA_OPERACIONAL;
+  }
+
+  function setCriterioData(value, persist) {
+    var criterio = (value === CRITERIO_DATA_ENTRADA) ? CRITERIO_DATA_ENTRADA : CRITERIO_DATA_OPERACIONAL;
+    var operacionalEl = document.getElementById("flt-criterio-operacional");
+    var entradaEl = document.getElementById("flt-criterio-entrada");
+    if (operacionalEl) operacionalEl.checked = criterio === CRITERIO_DATA_OPERACIONAL;
+    if (entradaEl) entradaEl.checked = criterio === CRITERIO_DATA_ENTRADA;
+    if (persist !== false) {
+      try { localStorage.setItem(CRITERIO_DATA_KEY, criterio); } catch (_e) {}
+    }
+    return criterio;
+  }
+
   var f = {
     from: qs("#flt-from"),
     to: qs("#flt-to"),
@@ -431,6 +462,7 @@ function augmentEntregadoresFromRows(rows){
   const tamanho     = f.tamanho?.value || "";
   const localizar   = (f.localizar?.value || "").trim();
   const sort        = f.sort?.value || "-ts";
+  const criterio_data = getCriterioData();
 
   // Envio direto YYYY-MM-DD do input (evita timezone com Date/toISOString)
   const de  = (from && from.trim()) ? from.trim() : "";
@@ -445,6 +477,7 @@ function augmentEntregadoresFromRows(rows){
   const params = {
     de,
     ate,
+    criterio_data,
     base,
     entregador,
     servico: servicosSelecionados,
@@ -1304,6 +1337,7 @@ function setupPagerEvents() {
     var btnExportarRegistros = document.getElementById("btnExportarRegistros");
     if (btnExportarRegistros) btnExportarRegistros.disabled = !!show;
     if (periodBtnReg) periodBtnReg.disabled = !!show;
+    qsa('input[name="flt-criterio-data"]').forEach(function(el){ el.disabled = !!show; });
     if (f.localizar) f.localizar.disabled = !!show;
     if (fltBase) fltBase.disabled = !!show;
     syncEntregadorDisabled();
@@ -3566,17 +3600,29 @@ function setupPagerEvents() {
     if (!label) return;
     const fromD = from ? new Date(from + "T12:00:00") : null;
     const toD = to ? new Date(to + "T12:00:00") : null;
+    var rangeText = "Período";
     if (from === to && fromD) {
-      label.textContent = fmtDMY(fromD);
+      rangeText = fmtDMY(fromD);
     } else if (from && to && fromD && toD) {
-      label.textContent = fmtDMY(fromD) + " — " + fmtDMY(toD);
-    } else {
-      label.textContent = "Período";
+      rangeText = fmtDMY(fromD) + " — " + fmtDMY(toD);
     }
+    var criterio = getCriterioData();
+    var criterioTxt = criterio === CRITERIO_DATA_ENTRADA ? "entrada" : "operacional";
+    label.textContent = rangeText + " · " + criterioTxt;
   }
 
   let datePickerInstance = null;
   const filtrosContadorEl = document.getElementById("filtrosContador");
+
+  setCriterioData(readCriterioDataStored(), false);
+  qsa('input[name="flt-criterio-data"]').forEach(function (el) {
+    el.addEventListener("change", function () {
+      setCriterioData(getCriterioData(), true);
+      updatePeriodLabel(f.from?.value || "", f.to?.value || "");
+      state.page = 1;
+      refresh();
+    });
+  });
 
   if (typeof window.initDatePickerDashboard === "function") {
     datePickerInstance = window.initDatePickerDashboard({
