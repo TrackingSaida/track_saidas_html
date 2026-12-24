@@ -224,11 +224,18 @@ function normalizeNomeKey(nome){
   var CRITERIO_DATA_KEY = "registros_criterio_data";
   var CRITERIO_DATA_OPERACIONAL = "operacional";
   var CRITERIO_DATA_ENTRADA = "entrada";
+  var CRITERIO_DATA_LEITURA = "leitura";
+
+  function normalizarCriterioData(value) {
+    var raw = (value || "").trim().toLowerCase();
+    if (raw === CRITERIO_DATA_ENTRADA) return CRITERIO_DATA_ENTRADA;
+    if (raw === CRITERIO_DATA_LEITURA) return CRITERIO_DATA_LEITURA;
+    return CRITERIO_DATA_OPERACIONAL;
+  }
 
   function readCriterioDataStored() {
     try {
-      var raw = (localStorage.getItem(CRITERIO_DATA_KEY) || "").trim().toLowerCase();
-      if (raw === CRITERIO_DATA_ENTRADA) return CRITERIO_DATA_ENTRADA;
+      return normalizarCriterioData(localStorage.getItem(CRITERIO_DATA_KEY) || "");
     } catch (_e) {}
     return CRITERIO_DATA_OPERACIONAL;
   }
@@ -236,15 +243,16 @@ function normalizeNomeKey(nome){
   function getCriterioData() {
     var checked = document.querySelector('input[name="flt-criterio-data"]:checked');
     var val = (checked && checked.value ? String(checked.value) : "").trim().toLowerCase();
-    if (val === CRITERIO_DATA_ENTRADA) return CRITERIO_DATA_ENTRADA;
-    return CRITERIO_DATA_OPERACIONAL;
+    return normalizarCriterioData(val);
   }
 
   function setCriterioData(value, persist) {
-    var criterio = (value === CRITERIO_DATA_ENTRADA) ? CRITERIO_DATA_ENTRADA : CRITERIO_DATA_OPERACIONAL;
+    var criterio = normalizarCriterioData(value);
     var operacionalEl = document.getElementById("flt-criterio-operacional");
+    var leituraEl = document.getElementById("flt-criterio-leitura");
     var entradaEl = document.getElementById("flt-criterio-entrada");
     if (operacionalEl) operacionalEl.checked = criterio === CRITERIO_DATA_OPERACIONAL;
+    if (leituraEl) leituraEl.checked = criterio === CRITERIO_DATA_LEITURA;
     if (entradaEl) entradaEl.checked = criterio === CRITERIO_DATA_ENTRADA;
     if (persist !== false) {
       try { localStorage.setItem(CRITERIO_DATA_KEY, criterio); } catch (_e) {}
@@ -3672,7 +3680,9 @@ function setupPagerEvents() {
       rangeText = fmtDMY(fromD) + " — " + fmtDMY(toD);
     }
     var criterio = getCriterioData();
-    var criterioTxt = criterio === CRITERIO_DATA_ENTRADA ? "entrada" : "operacional";
+    var criterioTxt = criterio === CRITERIO_DATA_ENTRADA
+      ? "entrada"
+      : (criterio === CRITERIO_DATA_LEITURA ? "leitura" : "operacional");
     label.textContent = rangeText + " · " + criterioTxt;
   }
 

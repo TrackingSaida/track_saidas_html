@@ -4,7 +4,7 @@
   @@include("partials/head-css.html")
   <!-- SweetAlert2 CSS (garante que está presente) -->
   <link rel="stylesheet" href="assets/libs/sweetalert2/sweetalert2.min.css">
-  <link rel="stylesheet" href="assets/css/registros.css?v=1">
+  <link rel="stylesheet" href="assets/css/registros.css?v=2">
 </head>
 
 <body data-layout="vertical" data-topbar="light" data-sidebar="dark">
@@ -58,13 +58,15 @@
                       <input type="hidden" id="flt-to" />
                       <div class="px-3 pt-3 pb-2 border-bottom" id="registros-criterio-data-wrap">
                         <div class="small fw-semibold mb-1">Filtrar período por</div>
-                        <div class="btn-group w-100" role="group" aria-label="Critério da data do período">
+                        <div class="reg-criterio-data" role="group" aria-label="Critério da data do período">
                           <input type="radio" class="btn-check" name="flt-criterio-data" id="flt-criterio-operacional" value="operacional" autocomplete="off" checked>
                           <label class="btn btn-outline-primary btn-sm" for="flt-criterio-operacional">Data operacional</label>
+                          <input type="radio" class="btn-check" name="flt-criterio-data" id="flt-criterio-leitura" value="leitura" autocomplete="off">
+                          <label class="btn btn-outline-primary btn-sm" for="flt-criterio-leitura">Data de leitura</label>
                           <input type="radio" class="btn-check" name="flt-criterio-data" id="flt-criterio-entrada" value="entrada" autocomplete="off">
                           <label class="btn btn-outline-primary btn-sm" for="flt-criterio-entrada">Data de entrada</label>
                         </div>
-                        <div class="form-text small mt-2 mb-0">Use data de entrada para comparar com as coletas do dia.</div>
+                        <div class="form-text small mt-2 mb-0">Data operacional usa a última ação. Data de leitura usa a leitura ou reatribuição, no mesmo recorte do fechamento. Data de entrada compara com as coletas do dia.</div>
                       </div>
                       <div id="registros-date-picker-container"></div>
                     </div>
