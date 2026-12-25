@@ -198,6 +198,7 @@
       entrada: !!qs("#entradaHabilitada")?.checked,
       conferencia: !!qs("#conferenciaHabilitada")?.checked,
       confirmacaoSaida: !!qs("#confirmacaoSaidaSessoesHabilitada")?.checked,
+      transferenciaAceite: !!qs("#transferenciaAceiteOrigemHabilitada")?.checked,
       devolucao: !!qs("#devolucaoHabilitada")?.checked,
       pix: (qs("#pixReceber")?.value || "").trim(),
       pixTipo: qs("#pixReceberTipo")?.value || "",
@@ -460,6 +461,9 @@
     qs("#entradaHabilitada").checked = !!op.entrada_habilitada;
     qs("#conferenciaHabilitada").checked = !!op.conferencia_saida_habilitada;
     qs("#confirmacaoSaidaSessoesHabilitada").checked = !!op.confirmacao_saida_sessoes_habilitada;
+    if (qs("#transferenciaAceiteOrigemHabilitada")) {
+      qs("#transferenciaAceiteOrigemHabilitada").checked = !!op.transferencia_aceite_origem_habilitada;
+    }
     qs("#devolucaoHabilitada").checked = !!op.devolucao_sub_base_habilitada;
     if (window.PixChave) {
       PixChave.preencher(qs("#pixReceberTipo"), qs("#pixReceber"), op.pix_receber_tipo, op.pix_receber);
@@ -612,6 +616,7 @@
         entrada_habilitada: !!qs("#entradaHabilitada").checked,
         conferencia_saida_habilitada: !!qs("#conferenciaHabilitada").checked,
         confirmacao_saida_sessoes_habilitada: !!qs("#confirmacaoSaidaSessoesHabilitada").checked,
+        transferencia_aceite_origem_habilitada: !!qs("#transferenciaAceiteOrigemHabilitada")?.checked,
         devolucao_sub_base_habilitada: !!qs("#devolucaoHabilitada").checked,
         pix_receber: pix.chave,
         pix_receber_tipo: pix.tipo,
