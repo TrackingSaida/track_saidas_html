@@ -146,6 +146,14 @@
                     <small class="text-muted d-block mt-1">Permite registrar se as saídas dos entregadores foram conferidas no dia, mantendo essa informação no fechamento.</small>
                   </div>
 
+                  <div class="mb-3">
+                    <div class="form-check form-switch">
+                      <input class="form-check-input" type="checkbox" id="transferenciaAceiteOrigemHabilitada">
+                      <label class="form-check-label fw-medium" for="transferenciaAceiteOrigemHabilitada">Exigir aceite do motoboy na transferência</label>
+                    </div>
+                    <small class="text-muted d-block mt-1">Desligado, outro motoboy assume na hora o pedido que já saiu ou está em rota. Ligado, essa transferência só conclui depois que o motoboy atual aceitar. A operação continua assumindo na hora.</small>
+                  </div>
+
                   <div class="mb-0">
                     <div class="form-check form-switch">
                       <input class="form-check-input" type="checkbox" id="devolucaoHabilitada">
@@ -335,6 +343,6 @@
     @@include("partials/vendor-scripts.html")
     <script src="assets/js/pages/logo-crop-modal.js?v=1.0"></script>
     <script src="assets/js/components/pix-chave.js?v=3"></script>
-    <script src="assets/js/pages/tracking-politicas-gerais.init.v2.js?v=2.9"></script>
+    <script src="assets/js/pages/tracking-politicas-gerais.init.v2.js?v=2.10"></script>
   </body>
 </html>
