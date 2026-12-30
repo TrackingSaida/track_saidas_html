@@ -407,7 +407,13 @@ async function carregarSituacaoColetas(dataOperacao) {
 }
 
 function nomeBaseItem(b) {
-  return (b && b.base != null ? b.base : b).toString().trim();
+  if (b && typeof b === "object") {
+    const nome = String(b.base || "").trim();
+    if (nome) return nome;
+    if (b.id_base != null) return "#" + b.id_base;
+    return "";
+  }
+  return String(b || "").trim();
 }
 
 function escAttr(value) {

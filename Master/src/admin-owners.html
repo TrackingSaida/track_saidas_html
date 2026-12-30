@@ -150,7 +150,16 @@
                       <option value="subbase">Subbase</option>
                       <option value="base">Base (Seller)</option>
                     </select>
-                    <div class="form-text" id="ownerTipoHelp">Base mostra &quot;Seller&quot; no menu e exige CNPJ e endereço.</div>
+                    <div class="form-text" id="ownerTipoHelp">Base fica travada em somente sellers. Subbase escolhe o modo em Políticas.</div>
+                  </div>
+                  <div class="col-md-6" id="ownerClientesModoWrap">
+                    <label class="form-label" for="ownerClientesModo">Clientes</label>
+                    <select id="ownerClientesModo" class="form-select">
+                      <option value="bases">Somente bases</option>
+                      <option value="sellers">Somente sellers</option>
+                      <option value="ambos">Bases e sellers</option>
+                    </select>
+                    <div class="form-text">Para voltar um owner híbrido a Subbase, use este modo em Bases e sellers.</div>
                   </div>
                   <div class="col-md-6">
                     <label class="form-label" for="ownerUsername">Username <span class="text-danger">*</span></label>

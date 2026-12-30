@@ -36,6 +36,7 @@
   let hydrating = false;
   /** @type {{nome: string, prefixos: string[]}[]} */
   let regioesState = [];
+  let ownerEhBase = false;
 
   function digitsOnly(v) {
     return String(v || "").replace(/\D/g, "");
@@ -190,6 +191,7 @@
 
   function snapshotPoliticas() {
     return JSON.stringify({
+      clientesModo: qs("#clientesModo")?.value || "bases",
       coleta: !!qs("#coletaHabilitada")?.checked,
       modo: qs("#modoOperacao")?.value || "",
       participantes: qs("#coletaParticipantesModo")?.value || "n",
@@ -199,6 +201,7 @@
       conferencia: !!qs("#conferenciaHabilitada")?.checked,
       confirmacaoSaida: !!qs("#confirmacaoSaidaSessoesHabilitada")?.checked,
       devolucao: !!qs("#devolucaoHabilitada")?.checked,
+      provaColetora: !!qs("#verProvaColetora")?.checked,
       pix: (qs("#pixReceber")?.value || "").trim(),
       pixTipo: qs("#pixReceberTipo")?.value || "",
       podeColeta: !!qs("#defPodeColeta")?.checked,
@@ -447,6 +450,7 @@
   function fillForm(data) {
     const op = data?.operacao || {};
     const pad = data?.padroes_motoboy || {};
+    if (qs("#clientesModo")) qs("#clientesModo").value = op.clientes_modo || "bases";
     qs("#coletaHabilitada").checked = !!op.coleta_habilitada;
     qs("#modoOperacao").value = op.modo_operacao || "codigo";
     const modoPart = (op.coleta_participantes_modo || "n").toString().trim().toLowerCase();
@@ -461,6 +465,7 @@
     qs("#conferenciaHabilitada").checked = !!op.conferencia_saida_habilitada;
     qs("#confirmacaoSaidaSessoesHabilitada").checked = !!op.confirmacao_saida_sessoes_habilitada;
     qs("#devolucaoHabilitada").checked = !!op.devolucao_sub_base_habilitada;
+    if (qs("#verProvaColetora")) qs("#verProvaColetora").checked = !!op.ver_prova_entrega_coletora;
     if (window.PixChave) {
       PixChave.preencher(qs("#pixReceberTipo"), qs("#pixReceber"), op.pix_receber_tipo, op.pix_receber);
     } else if (qs("#pixReceber")) {
@@ -562,12 +567,17 @@
         return;
       }
       const isOwnerBase = String(me.tipo_owner || "").toLowerCase() === "base";
-      qs("#cardCobertura")?.classList.toggle("d-none", !isOwnerBase);
+      const modoClientes = String(me.clientes_modo || (isOwnerBase ? "sellers" : "bases")).toLowerCase();
+      const trabalhaSellers = isOwnerBase || modoClientes === "sellers" || modoClientes === "ambos";
+      ownerEhBase = trabalhaSellers;
+      qs("#cardClientesModo")?.classList.toggle("d-none", isOwnerBase);
+      qs("#cardCobertura")?.classList.toggle("d-none", !trabalhaSellers);
       qs("#cardIdentidade")?.classList.remove("d-none");
       const data = await http(API);
       fillForm(data);
       const ident = await http(API_IDENT);
       await fillIdentidade(ident);
+      if (trabalhaSellers) await carregarMapaCobertura();
     } finally {
       hydrating = false;
       markClean();
@@ -601,6 +611,9 @@
     const modoPartRaw = (qs("#coletaParticipantesModo")?.value || "n").toString().trim().toLowerCase();
     const payload = {
       operacao: {
+        clientes_modo: qs("#cardClientesModo")?.classList.contains("d-none")
+          ? undefined
+          : qs("#clientesModo")?.value || "bases",
         coleta_habilitada: !!qs("#coletaHabilitada").checked,
         modo_operacao: qs("#modoOperacao").value,
         coleta_participantes_modo: modoPartRaw === "um" ? "um" : "n",
@@ -613,6 +626,7 @@
         conferencia_saida_habilitada: !!qs("#conferenciaHabilitada").checked,
         confirmacao_saida_sessoes_habilitada: !!qs("#confirmacaoSaidaSessoesHabilitada").checked,
         devolucao_sub_base_habilitada: !!qs("#devolucaoHabilitada").checked,
+        ver_prova_entrega_coletora: !!qs("#verProvaColetora")?.checked,
         pix_receber: pix.chave,
         pix_receber_tipo: pix.tipo,
       },
@@ -629,15 +643,19 @@
         avulso_exige_foto: !!qs("#defAvulsoFoto").checked,
       },
       aplicar_padroes_aos_motoboys: aplicar,
-      cobertura: {
-        regioes: getRegioesFromUi()
-          .map((r) => ({
-            nome: r.nome || (r.prefixos.length ? "Sem região" : ""),
-            prefixos: r.prefixos,
-          }))
-          .filter((r) => !!r.nome),
-        expiracao_dias: Number(qs("#expiracaoDias")?.value || 30),
-      },
+      cobertura: ownerEhBase
+        ? {
+            regioes: getRegioesFromUi()
+              .map((r) => ({
+                nome: r.nome || (r.prefixos.length ? "Sem região" : ""),
+                prefixos: r.prefixos,
+              }))
+              .filter((r) => !!r.nome),
+            expiracao_dias: Number(qs("#expiracaoDias")?.value || 30),
+          }
+        : {
+            expiracao_dias: Number(qs("#expiracaoDias")?.value || 30),
+          },
     };
 
     hydrating = true;
@@ -981,6 +999,101 @@
       },
       true
     );
+    qs("#mapaCoberturaSvg")?.addEventListener("click", async (ev) => {
+      const alvo = ev.target.closest(".mapa-regiao");
+      if (!alvo) return;
+      const codigo = alvo.getAttribute("data-codigo");
+      if (!codigo) return;
+      const marcado = alvo.classList.contains("is-on");
+      const msg = qs("#mapaCoberturaMsg");
+      const estavaSujo = isDirty();
+      try {
+        let data;
+        if (marcado) {
+          const extras = (alvo.getAttribute("data-manuais") || "").trim();
+          let confirmar = false;
+          if (extras) {
+            confirmar = window.confirm(
+              "Esta região tem prefixo cadastrado à mão. OK remove também esses prefixos. Cancelar retira só os prefixos do mapa."
+            );
+          }
+          data = await http(`${API_URL}/cobertura-mapa/desmarcar`, {
+            method: "POST",
+            body: JSON.stringify({ codigo, confirmar_manuais: confirmar }),
+          });
+        } else {
+          data = await http(`${API_URL}/cobertura-mapa/marcar`, {
+            method: "POST",
+            body: JSON.stringify({ codigo }),
+          });
+        }
+        if (data?.cobertura) setRegioesFromApi(data.cobertura);
+        renderMapaCobertura(data?.regioes || []);
+        if (msg) {
+          const mantidos = data?.prefixos_manuais_mantidos || [];
+          msg.textContent = mantidos.length
+            ? `Prefixos manuais mantidos: ${mantidos.join(", ")}.`
+            : "Cobertura atualizada pelo mapa.";
+        }
+        if (!estavaSujo) markClean();
+        else renderDirty();
+      } catch (err) {
+        toast(err.message || "Não foi possível atualizar o mapa.", false);
+      }
+    });
+
     load().catch((e) => toast(e.message || "Falha ao carregar.", false));
   });
+
+  let mapaRegioes = [];
+
+  function renderMapaCobertura(regioes) {
+    mapaRegioes = Array.isArray(regioes) ? regioes : [];
+    const svg = qs("#mapaCoberturaSvg");
+    if (!svg) return;
+    svg.innerHTML = "";
+    mapaRegioes.forEach((reg) => {
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("x", String(reg.svg_x || 0));
+      rect.setAttribute("y", String(reg.svg_y || 0));
+      rect.setAttribute("width", String(reg.svg_w || 40));
+      rect.setAttribute("height", String(reg.svg_h || 28));
+      rect.setAttribute("rx", "4");
+      rect.setAttribute("class", "mapa-regiao " + (reg.marcado ? "is-on" : "is-off"));
+      rect.setAttribute("data-codigo", reg.codigo || "");
+      const nomeReg = String(reg.nome || "");
+      const cat = new Set((reg.prefixos || []).map((p) => String(p)));
+      const atual = (regioesState || []).find((r) => String(r.nome || "") === nomeReg);
+      const extras = ((atual && atual.prefixos) || []).filter((p) => p && !cat.has(p));
+      if (extras.length) rect.setAttribute("data-manuais", extras.join(","));
+      rect.setAttribute("tabindex", "0");
+      rect.setAttribute("role", "button");
+      rect.setAttribute("aria-pressed", reg.marcado ? "true" : "false");
+      rect.setAttribute("aria-label", `${reg.nome}${reg.marcado ? ", atendida" : ", fora da cobertura"}`);
+      const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+      title.textContent = `${reg.nome} (${(reg.prefixos || []).join(", ")})`;
+      rect.appendChild(title);
+      const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      label.setAttribute("class", "mapa-label");
+      label.setAttribute("x", String((reg.svg_x || 0) + 4));
+      label.setAttribute("y", String((reg.svg_y || 0) + 16));
+      label.textContent = String(reg.nome || "").slice(0, 16);
+      g.appendChild(rect);
+      g.appendChild(label);
+      svg.appendChild(g);
+    });
+  }
+
+  async function carregarMapaCobertura() {
+    try {
+      const data = await http(`${API_URL}/cobertura-mapa`);
+      renderMapaCobertura(data?.regioes || []);
+      const msg = qs("#mapaCoberturaMsg");
+      if (msg) msg.textContent = "";
+    } catch (err) {
+      const msg = qs("#mapaCoberturaMsg");
+      if (msg) msg.textContent = err.message || "Mapa indisponível.";
+    }
+  }
 })();

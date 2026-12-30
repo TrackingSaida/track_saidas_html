@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  @@include("partials/title-meta.html", {"title": "Vínculo de sub-base"})
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  @@include("partials/head-css.html")
+</head>
+<body>
+  <div class="container py-5" style="max-width: 560px;">
+    <h1 class="h4 mb-3">Vínculo de sub-base</h1>
+    <p class="text-muted" id="vinculoResumo">Carregando o convite…</p>
+    <div id="vinculoMsg" class="alert d-none" role="status"></div>
+    <button type="button" class="btn btn-primary d-none" id="btnAceitarVinculo">Aceitar vínculo</button>
+    <a class="btn btn-outline-secondary d-none" id="btnLoginVinculo" href="auth-signin-tracking-v2.html">Entrar para aceitar</a>
+  </div>
+  @@include("partials/vendor-scripts.html")
+  <script src="assets/js/pages/vinculo-sub-base.js"></script>
+</body>
+</html>

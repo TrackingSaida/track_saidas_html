@@ -46,7 +46,7 @@
                                 <ol class="auth-steps list-unstyled vstack gap-3 mb-0 text-muted">
                                     <li><span>Gere o link e envie ao seller (WhatsApp ou e-mail).</span></li>
                                     <li><span>O seller entra na conta dele e autoriza o acesso.</span></li>
-                                    <li><span>A conta aparece abaixo: escolha o <strong>seller cadastrado</strong> correspondente para importar os pedidos.</span></li>
+                                    <li><span>A conta aparece abaixo e já pode importar os pedidos. Associar a um cliente cadastrado continua opcional.</span></li>
                                 </ol>
                             </div>
                             <div class="col-lg-7">
@@ -77,6 +77,17 @@
                     </div>
                 </div>
 
+                <!-- ======================= Cobertura da associação ======================= -->
+                <div class="card d-none" id="cardCoberturaHub">
+                    <div class="card-header">
+                        <h5 class="card-title mb-0">Cobertura desta operação</h5>
+                    </div>
+                    <div class="card-body">
+                        <p class="text-muted mb-3">Informe as faixas de CEP desta operação para cada conta. Outra operação não vê esta configuração.</p>
+                        <div id="listaCoberturaHub" class="vstack gap-3"></div>
+                    </div>
+                </div>
+
                 <!-- ======================= Contas conectadas ======================= -->
                 <div class="card">
                     <div class="card-header d-flex flex-wrap align-items-center gap-2">
@@ -91,7 +102,7 @@
                                 <input type="radio" class="btn-check" name="filtroContas" id="filtroTodas" value="todas" checked>
                                 <label class="btn btn-outline-secondary" for="filtroTodas">Todas <span class="badge bg-light text-body ms-1" data-contador="todas">0</span></label>
                                 <input type="radio" class="btn-check" name="filtroContas" id="filtroSemSeller" value="sem_seller">
-                                <label class="btn btn-outline-secondary" for="filtroSemSeller">Sem seller <span class="badge bg-warning-subtle text-warning ms-1" data-contador="sem_seller">0</span></label>
+                                <label class="btn btn-outline-secondary" for="filtroSemSeller">Sem associação <span class="badge bg-warning-subtle text-warning ms-1" data-contador="sem_seller">0</span></label>
                                 <input type="radio" class="btn-check" name="filtroContas" id="filtroAtencao" value="atencao">
                                 <label class="btn btn-outline-secondary" for="filtroAtencao">Requer autorização <span class="badge bg-danger-subtle text-danger ms-1" data-contador="atencao">0</span></label>
                             </div>

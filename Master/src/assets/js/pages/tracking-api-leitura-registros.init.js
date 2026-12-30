@@ -204,7 +204,7 @@
   // - Sem GET /saidas/listar?codigo= antes de decidir POST/PATCH
   // - 200/201 tratam idempotência; 409 é reservado para troca de entregador.
   // - Timeout evita request pendurado; em caso de abort, front pode chamar revertOtimista e permitir rebipar.
-  window.TrackAPI.lerSaida = async function ({ entregador_id, entregador, motoboy_id, codigo, servico, registrar_nao_coletado, qr_payload_raw }) {
+  window.TrackAPI.lerSaida = async function ({ entregador_id, entregador, motoboy_id, codigo, servico, registrar_nao_coletado, qr_payload_raw, id_vinculo_sub_base }) {
     try {
       const body = {
         codigo,
@@ -215,6 +215,7 @@
       if (entregador != null) body.entregador = entregador;
       if (registrar_nao_coletado === true) body.registrar_nao_coletado = true;
       if (qr_payload_raw != null && qr_payload_raw !== "") body.qr_payload_raw = qr_payload_raw;
+      if (id_vinculo_sub_base != null) body.id_vinculo_sub_base = id_vinculo_sub_base;
 
       const ac = new AbortController();
       const to = setTimeout(() => ac.abort(), LER_SAIDA_TIMEOUT_MS);

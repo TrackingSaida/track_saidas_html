@@ -192,7 +192,7 @@ async function apiDelete(id) {
     return `
       <tr class="row-selectable" data-id="${id}">
         <td class="text-center"><input class="form-check-input sel-row" type="radio" name="sel-base" value="${id}"></td>
-        <td>${b.base || "-"}${mlHtml}</td>
+        <td>${b.base || ("#" + id)}${mlHtml}</td>
         <td class="text-end">R$ ${Number(b.ml).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.shopee).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.avulso).toFixed(2).replace(".", ",")}</td>
@@ -230,6 +230,8 @@ async function apiDelete(id) {
     } catch (err) {
       OWNER_INFO = null;
     }
+    atualizarCardConviteAuto();
+    if (isOwnerTipoBase()) carregarConviteAuto();
   }
 
   function preencherFormSellerDados(seller) {
@@ -257,11 +259,10 @@ async function apiDelete(id) {
 
   async function carregarSellerDados(baseId = null) {
     if (!OWNER_INFO || !OWNER_INFO.id_owner) return;
+    if (baseId == null) return;
     const seq = ++sellerDadosSeq;
     try {
-      const url = baseId != null
-        ? `${API_URL}/owner/${encodeURIComponent(OWNER_INFO.id_owner)}/seller-dados?base_id=${encodeURIComponent(baseId)}`
-        : `${API_URL}/owner/${encodeURIComponent(OWNER_INFO.id_owner)}/seller-dados`;
+      const url = `${API_URL}/owner/${encodeURIComponent(OWNER_INFO.id_owner)}/seller-dados?base_id=${encodeURIComponent(baseId)}`;
       const seller = await http(url);
       if (seq !== sellerDadosSeq || !seller) return;
       preencherFormSellerDados(seller);
@@ -359,7 +360,7 @@ async function apiDelete(id) {
     if (empty) empty.classList.add("d-none");
     if (content) content.classList.remove("d-none");
     atualizarVisibilidadePortalSeller();
-    if (isOwnerTipoBase()) loadPortalAcesso();
+    if (ownerEhTipoBase()) loadPortalAcesso();
   }
 
   async function loadSellerDetail() {
@@ -451,9 +452,10 @@ async function apiDelete(id) {
     try {
       const data = await apiList();
       const term = (qs("#search")?.value || "").toLowerCase();
-      const filtrados = data.filter(b =>
-        b.base?.toLowerCase().includes(term)
-      );
+      const filtrados = data.filter((b) => {
+        const nome = String(b.base || (b.id_base != null ? "#" + b.id_base : "")).toLowerCase();
+        return nome.includes(term);
+      });
       DATA_CACHE = filtrados;
       CURRENT_PAGE = 1;
       renderPage();
@@ -504,16 +506,30 @@ async function apiDelete(id) {
     ).toLowerCase();
   }
 
+  function clientesModoAtual() {
+    const modo = (
+      OWNER_INFO?.clientes_modo ||
+      window.CLIENTES_MODO ||
+      (ownerTipoAtual() === "base" ? "sellers" : "bases")
+    ).toLowerCase();
+    if (ownerTipoAtual() === "base") return "sellers";
+    if (modo === "sellers" || modo === "ambos") return modo;
+    return "bases";
+  }
+
   function isOwnerTipoBase() {
+    const modo = clientesModoAtual();
+    return modo === "sellers" || modo === "ambos";
+  }
+
+  function ownerEhTipoBase() {
     return ownerTipoAtual() === "base";
   }
 
   function atualizarVisibilidadePortalSeller() {
     const block = qs("#portal-seller-block");
     if (!block) return;
-    // Portal de etiquetas só para Owner tipo Base (Seller).
-    // Sub_base cadastra Bases normalmente, sem este bloco no detail.
-    block.classList.toggle("d-none", !isOwnerTipoBase());
+    block.classList.toggle("d-none", !ownerEhTipoBase());
   }
 
   function atualizarAjudaCamposSeller() {
@@ -521,14 +537,10 @@ async function apiDelete(id) {
     const cnpjHelp = qs("#sellerCnpjHelp");
     const cepHelp = qs("#sellerCepHelp");
     if (cnpjHelp) {
-      cnpjHelp.textContent = isSeller
-        ? "Obrigatório quando o owner for do tipo Base (Seller)."
-        : "Opcional quando o owner for do tipo Subbase.";
+      cnpjHelp.textContent = "Opcional. Se informar, o CNPJ precisa ser válido.";
     }
     if (cepHelp) {
-      cepHelp.textContent = isSeller
-        ? "Digite o CEP e saia do campo para preencher o endereço. Obrigatório para Base (Seller)."
-        : "Opcional. Digite o CEP e saia do campo para preencher o endereço.";
+      cepHelp.textContent = "Opcional. Digite o CEP e saia do campo para preencher o endereço.";
     }
   }
 
@@ -641,7 +653,7 @@ async function apiDelete(id) {
     const btnReset = qs("#btnPortalReset");
     const btnOff = qs("#btnPortalDesativar");
     PORTAL_ACCESS = null;
-    if (!isOwnerTipoBase()) {
+    if (!ownerEhTipoBase()) {
       atualizarVisibilidadePortalSeller();
       return;
     }
@@ -661,9 +673,7 @@ async function apiDelete(id) {
         btnReset?.classList.remove("d-none");
         btnOff?.classList.add("d-none");
       } else {
-        statusEl.textContent = data?.endereco_completo
-          ? "Sem acesso ao portal."
-          : "Complete o endereço do seller para liberar o portal.";
+        statusEl.textContent = "Sem acesso ao portal.";
         btnLib?.classList.remove("d-none");
         btnReset?.classList.add("d-none");
         btnOff?.classList.add("d-none");
@@ -674,6 +684,7 @@ async function apiDelete(id) {
       btnReset?.classList.add("d-none");
       btnOff?.classList.add("d-none");
     }
+    if (isOwnerTipoBase() && SELECTED_ID) carregarConviteSeller();
   }
 
   // =======================================================
@@ -1125,7 +1136,7 @@ async function apiDelete(id) {
     });
 
     qs("#btnPortalLiberar")?.addEventListener("click", async () => {
-      if (!SELECTED_ID || !isOwnerTipoBase()) return;
+      if (!SELECTED_ID || !ownerEhTipoBase()) return;
       try {
         const data = await http(`${API_URL}/portal/acessos`, {
           method: "POST",
@@ -1140,7 +1151,7 @@ async function apiDelete(id) {
 
     qs("#btnPortalReset")?.addEventListener("click", async () => {
       const id = PORTAL_ACCESS?.acesso?.id;
-      if (!id || !isOwnerTipoBase()) return;
+      if (!id || !ownerEhTipoBase()) return;
       try {
         const data = await http(`${API_URL}/portal/acessos/${id}/reset-senha`, { method: "POST", body: "{}" });
         showPortalSenha(data.login, data.senha_temporaria);
@@ -1152,7 +1163,7 @@ async function apiDelete(id) {
 
     qs("#btnPortalDesativar")?.addEventListener("click", async () => {
       const id = PORTAL_ACCESS?.acesso?.id;
-      if (!id || !isOwnerTipoBase()) return;
+      if (!id || !ownerEhTipoBase()) return;
       try {
         await http(`${API_URL}/portal/acessos/${id}`, {
           method: "POST",
@@ -1166,7 +1177,7 @@ async function apiDelete(id) {
     });
 
     qs("#btnCopiarLinkPortal")?.addEventListener("click", () => {
-      if (!isOwnerTipoBase()) return;
+      if (!ownerEhTipoBase()) return;
       const login = PORTAL_ACCESS?.acesso?.login || "";
       if (!login) {
         copiarTextoPortal(
@@ -1243,14 +1254,11 @@ async function apiDelete(id) {
         : { tipo: null, chave: (qs("#sellerPix")?.value || "").trim() || null, erro: "" };
 
       const errosSeller = [];
-      if (ownerTipo === "base") {
-        const ot = (k) => (typeof window.ownerTerm === "function" ? window.ownerTerm(k) : k);
-        if (!cnpjDig) errosSeller.push(ot("cnpj_obrigatorio_entidade"));
-        if (cepDig.length !== 8) errosSeller.push(ot("cep_obrigatorio_entidade"));
-        if (!rua) errosSeller.push(ot("rua_obrigatoria_entidade"));
-        if (!numero) errosSeller.push(ot("numero_obrigatorio_entidade"));
-        if (!bairro) errosSeller.push(ot("bairro_obrigatorio_entidade"));
-        if (!cidade) errosSeller.push(ot("cidade_obrigatoria_entidade"));
+      const ot = (k) => (typeof window.ownerTerm === "function" ? window.ownerTerm(k) : k);
+      if (cnpjDig && cnpjDig.length !== 14) errosSeller.push("CNPJ inválido. Confira os números.");
+      if (cepDig && cepDig.length !== 8) errosSeller.push("Informe um CEP com 8 números.");
+      if (ownerTipo !== "base" && clientesModoAtual() === "bases" && !payload.base) {
+        errosSeller.push(ot("informe_nome_base"));
       }
 
       if (pix.erro) errosSeller.push(pix.erro);
@@ -1321,4 +1329,231 @@ async function apiDelete(id) {
       }
     });
   });
+
+  const API_SUB_BASE = `${API_URL}/hub/sub-base`;
+  const tbodySub = qs("#tbody-sub-bases");
+  const vazioSub = qs("#subBasesVazio");
+  const wrapSub = qs("#subBasesTabelaWrap");
+  const msgSub = qs("#subBasesMsg");
+
+  function situacaoVinculo(st) {
+    if (st === "ativo") return "Vinculada";
+    if (st === "revogado") return "Revogada";
+    return "Aguardando aceite";
+  }
+
+  async function listarSubBases() {
+    if (!tbodySub) return;
+    try {
+      const res = await fetch(`${API_SUB_BASE}/vinculos`, { credentials: "include" });
+      if (!res.ok) return;
+      const data = await res.json();
+      const itens = data.vinculos || [];
+      if (!itens.length) {
+        vazioSub?.classList.remove("d-none");
+        wrapSub?.classList.add("d-none");
+        tbodySub.innerHTML = "";
+        return;
+      }
+      vazioSub?.classList.add("d-none");
+      wrapSub?.classList.remove("d-none");
+      tbodySub.innerHTML = itens.map((v) => {
+        const cobertura = v.cep_inicio ? `${v.cep_inicio}–${v.cep_fim || v.cep_inicio}` : "Toda a operação";
+        const link = v.token ? new URL(`vinculo-sub-base.html?c=${encodeURIComponent(v.token)}`, window.location.href).href : "";
+        return `<tr>
+          <td>${String(v.nome || "").replace(/</g, "")}</td>
+          <td>${situacaoVinculo(v.status)}</td>
+          <td>${cobertura}</td>
+          <td class="text-end">${link ? `<button type="button" class="btn btn-sm btn-soft-primary" data-copy-link="${link}">Copiar link</button>` : ""}</td>
+        </tr>`;
+      }).join("");
+      tbodySub.querySelectorAll("[data-copy-link]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(btn.getAttribute("data-copy-link") || "");
+            if (msgSub) msgSub.textContent = "Link copiado.";
+          } catch (_) {
+            if (msgSub) msgSub.textContent = "Não foi possível copiar o link.";
+          }
+        });
+      });
+    } catch (_) {}
+  }
+
+  qs("#btnNovaSubBase")?.addEventListener("click", async () => {
+    const nome = window.prompt("Nome da sub-base coletora:");
+    if (!nome || !nome.trim()) return;
+    const cepInicio = window.prompt("CEP inicial da cobertura (opcional):") || "";
+    const cepFim = window.prompt("CEP final da cobertura (opcional):") || "";
+    try {
+      const res = await fetch(`${API_SUB_BASE}/vinculos`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nome: nome.trim(),
+          cep_inicio: cepInicio.trim() || null,
+          cep_fim: cepFim.trim() || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast(data.detail || data.message || "Não foi possível cadastrar a sub-base.", false);
+        return;
+      }
+      toast("Sub-base cadastrada. Copie o link e envie para a coletora.");
+      await listarSubBases();
+    } catch (_) {
+      toast("Não foi possível cadastrar a sub-base.", false);
+    }
+  });
+
+  function linkOnboarding(token) {
+    return new URL(`onboarding-seller.html?c=${encodeURIComponent(token)}`, window.location.href).href;
+  }
+
+  function conviteUtilizavel(convite) {
+    return !!(convite && convite.ativo && !convite.expirado && !convite.esgotado);
+  }
+
+  async function copiarLinkOnboarding(url, okMsg) {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(okMsg || "Link copiado.");
+    } catch (_) {
+      toast("Não foi possível copiar. Copie o endereço manualmente.", false);
+    }
+  }
+
+  function atualizarCardConviteAuto() {
+    qs("#cardConviteSellerAuto")?.classList.toggle("d-none", !isOwnerTipoBase());
+  }
+
+  let CONVITE_AUTO = null;
+  let CONVITE_SELLER = null;
+
+  function renderConviteAuto() {
+    const vazio = qs("#conviteSellerAutoVazio");
+    const ativo = qs("#conviteSellerAutoAtivo");
+    const urlEl = qs("#conviteSellerAutoUrl");
+    const meta = qs("#conviteSellerAutoMeta");
+    const utilizavel = conviteUtilizavel(CONVITE_AUTO);
+    vazio?.classList.toggle("d-none", utilizavel);
+    ativo?.classList.toggle("d-none", !utilizavel);
+    qs("#btnCopiarConviteSellerAuto")?.classList.toggle("d-none", !utilizavel);
+    qs("#btnRevogarConviteSellerAuto")?.classList.toggle("d-none", !utilizavel);
+    if (!utilizavel) return;
+    const href = linkOnboarding(CONVITE_AUTO.token);
+    if (urlEl) {
+      urlEl.href = href;
+      urlEl.textContent = href;
+    }
+    if (meta) {
+      const usos = CONVITE_AUTO.limite_usos != null ? `${CONVITE_AUTO.usos || 0} de ${CONVITE_AUTO.limite_usos} usos` : `${CONVITE_AUTO.usos || 0} usos`;
+      meta.textContent = `Válido até ${new Date(CONVITE_AUTO.expira_em).toLocaleDateString("pt-BR")} · ${usos}`;
+    }
+  }
+
+  async function carregarConviteAuto() {
+    if (!isOwnerTipoBase()) return;
+    try {
+      const data = await http(`${API_URL}/convite-seller`);
+      CONVITE_AUTO = data?.convite || null;
+      renderConviteAuto();
+    } catch (err) {
+      const msg = qs("#conviteSellerAutoMsg");
+      if (msg) msg.textContent = err.message || "Não foi possível carregar o link de autocadastro.";
+    }
+  }
+
+  function renderConviteSeller() {
+    const wrap = qs("#conviteSellerLinkWrap");
+    const urlEl = qs("#conviteSellerUrl");
+    const statusEl = qs("#conviteSellerStatus");
+    const utilizavel = conviteUtilizavel(CONVITE_SELLER);
+    wrap?.classList.toggle("d-none", !utilizavel);
+    qs("#btnCopiarConviteSeller")?.classList.toggle("d-none", !utilizavel);
+    qs("#btnRevogarConviteSeller")?.classList.toggle("d-none", !utilizavel);
+    if (!statusEl) return;
+    if (!utilizavel) {
+      statusEl.textContent = "Nenhum link ativo para este seller.";
+      return;
+    }
+    const href = linkOnboarding(CONVITE_SELLER.token);
+    if (urlEl) {
+      urlEl.href = href;
+      urlEl.textContent = href;
+    }
+    statusEl.textContent = `Válido até ${new Date(CONVITE_SELLER.expira_em).toLocaleDateString("pt-BR")}.`;
+  }
+
+  async function carregarConviteSeller() {
+    if (!isOwnerTipoBase() || !SELECTED_ID) return;
+    try {
+      const data = await http(`${API_URL}/convite-seller/seller/${encodeURIComponent(SELECTED_ID)}`);
+      CONVITE_SELLER = data?.convite || null;
+      renderConviteSeller();
+    } catch (_) {
+      CONVITE_SELLER = null;
+      renderConviteSeller();
+    }
+  }
+
+  qs("#btnGerarConviteSellerAuto")?.addEventListener("click", async () => {
+    if (!isOwnerTipoBase()) return;
+    try {
+      const data = await http(`${API_URL}/convite-seller`, { method: "POST", body: JSON.stringify({}) });
+      CONVITE_AUTO = data?.convite || null;
+      renderConviteAuto();
+      toast("Link de autocadastro gerado.");
+    } catch (err) {
+      toast(err.message || "Não foi possível gerar o link.", false);
+    }
+  });
+  qs("#btnCopiarConviteSellerAuto")?.addEventListener("click", () => {
+    if (!conviteUtilizavel(CONVITE_AUTO)) return;
+    copiarLinkOnboarding(linkOnboarding(CONVITE_AUTO.token), "Link de autocadastro copiado.");
+  });
+  qs("#btnRevogarConviteSellerAuto")?.addEventListener("click", async () => {
+    if (!isOwnerTipoBase()) return;
+    try {
+      await http(`${API_URL}/convite-seller`, { method: "DELETE" });
+      CONVITE_AUTO = null;
+      renderConviteAuto();
+      toast("Link de autocadastro revogado.");
+    } catch (err) {
+      toast(err.message || "Não foi possível revogar o link.", false);
+    }
+  });
+  qs("#btnGerarConviteSeller")?.addEventListener("click", async () => {
+    if (!SELECTED_ID || !isOwnerTipoBase()) return;
+    try {
+      const data = await http(`${API_URL}/convite-seller/seller/${encodeURIComponent(SELECTED_ID)}`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      CONVITE_SELLER = data?.convite || null;
+      renderConviteSeller();
+      toast("Link do seller gerado.");
+    } catch (err) {
+      toast(err.message || "Não foi possível gerar o link.", false);
+    }
+  });
+  qs("#btnCopiarConviteSeller")?.addEventListener("click", () => {
+    if (!conviteUtilizavel(CONVITE_SELLER)) return;
+    copiarLinkOnboarding(linkOnboarding(CONVITE_SELLER.token), "Link do seller copiado.");
+  });
+  qs("#btnRevogarConviteSeller")?.addEventListener("click", async () => {
+    if (!SELECTED_ID || !isOwnerTipoBase()) return;
+    try {
+      await http(`${API_URL}/convite-seller/seller/${encodeURIComponent(SELECTED_ID)}`, { method: "DELETE" });
+      CONVITE_SELLER = null;
+      renderConviteSeller();
+      toast("Link do seller revogado.");
+    } catch (err) {
+      toast(err.message || "Não foi possível revogar o link.", false);
+    }
+  });
+
+  listarSubBases();
 })();

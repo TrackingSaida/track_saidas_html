@@ -249,10 +249,13 @@ function isOwnerBase() {
 
 function syncTipoOwner() {
     const base = isOwnerBase();
-    document.querySelectorAll("#oc-owner .of-req-base").forEach((el) => el.classList.toggle("d-none", !base));
-    document.getElementById("ownerEnderecoHelp").textContent = base
-        ? "Base (Seller) exige CNPJ e endereço completo. Usados no demonstrativo de cobrança e na mensagem ao Owner."
-        : "Opcionais para Subbase. Usados no demonstrativo de cobrança e na mensagem ao Owner; campo vazio sai em branco.";
+    document.querySelectorAll("#oc-owner .of-req-base").forEach((el) => el.classList.add("d-none"));
+    const modoWrap = document.getElementById("ownerClientesModoWrap");
+    const modoSel = document.getElementById("ownerClientesModo");
+    if (modoWrap) modoWrap.classList.toggle("d-none", base);
+    if (modoSel && base) modoSel.value = "sellers";
+    document.getElementById("ownerEnderecoHelp").textContent =
+        "CNPJ e endereço são opcionais. Usados no demonstrativo de cobrança e na mensagem ao Owner; campo vazio sai em branco.";
 }
 
 function lerSeller() {
@@ -294,11 +297,7 @@ function validarOwnerForm() {
     const s = lerSeller();
     if (s.cnpj && s.cnpj.length !== 11 && s.cnpj.length !== 14) marcar("ownerCnpj");
     if (s.cep && s.cep.length !== 8) marcar("ownerCep");
-    if (isOwnerBase()) {
-        SELLER_OBRIGATORIOS_BASE.forEach((k) => {
-            if (!s[k] && invalidos.indexOf(document.getElementById(SELLER_CAMPOS[k])) < 0) marcar(SELLER_CAMPOS[k]);
-        });
-    }
+    if (s.cnpj && s.cnpj.length !== 11 && s.cnpj.length !== 14) marcar("ownerCnpj");
     if (invalidos.length) {
         invalidos[0].scrollIntoView({ block: "center" });
         invalidos[0].focus({ preventScroll: true });
@@ -661,6 +660,11 @@ function openEdit(o) {
     document.getElementById("ownerId").value = o.id_owner;
     document.getElementById("ownerSubBase").value = o.sub_base;
     document.getElementById("ownerTipo").value = (o.tipo_owner || "subbase").toLowerCase();
+    const modoOwner = document.getElementById("ownerClientesModo");
+    if (modoOwner) {
+        const modo = (o.clientes_modo || ((o.tipo_owner || "") === "base" ? "sellers" : "bases")).toLowerCase();
+        modoOwner.value = ["bases", "sellers", "ambos"].includes(modo) ? modo : "bases";
+    }
     document.getElementById("ownerUsername").value = o.username;
     document.getElementById("ownerNomeFantasia").value = o.nome_fantasia || "";
     document.getElementById("ownerCriadoEm").value = o.criado_em ? String(o.criado_em).slice(0, 10) : "";
@@ -731,6 +735,9 @@ document.getElementById("formOwner").addEventListener("submit", async (ev) => {
         teste: document.getElementById("ownerTesteToggle").checked,
         ativo: document.getElementById("ownerAtivoToggle").checked,
         tipo_owner: (document.getElementById("ownerTipo").value || "subbase").toLowerCase(),
+        clientes_modo: (document.getElementById("ownerTipo").value || "subbase").toLowerCase() === "base"
+            ? "sellers"
+            : (document.getElementById("ownerClientesModo")?.value || "bases"),
         criado_em: (document.getElementById("ownerCriadoEm").value || "").trim() || null
     };
 

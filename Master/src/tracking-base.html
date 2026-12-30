@@ -110,6 +110,51 @@
               </div>
             </div>
 
+            <div class="card mt-3 d-none" id="cardConviteSellerAuto">
+              <div class="card-header d-flex align-items-center justify-content-between">
+                <span class="fw-semibold">Convite de autocadastro do seller</span>
+              </div>
+              <div class="card-body">
+                <p class="text-muted small mb-3">Gere um link para o seller se cadastrar, autenticar Mercado Livre ou Shopee e criar a senha do portal.</p>
+                <div id="conviteSellerAutoVazio" class="text-muted">Nenhum link ativo.</div>
+                <div id="conviteSellerAutoAtivo" class="d-none">
+                  <p class="small mb-1">Link: <a id="conviteSellerAutoUrl" href="#" target="_blank" rel="noopener"></a></p>
+                  <p class="text-muted small mb-2" id="conviteSellerAutoMeta"></p>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                  <button type="button" class="btn btn-sm btn-primary" id="btnGerarConviteSellerAuto">Gerar link</button>
+                  <button type="button" class="btn btn-sm btn-soft-secondary d-none" id="btnCopiarConviteSellerAuto">Copiar link</button>
+                  <button type="button" class="btn btn-sm btn-soft-danger d-none" id="btnRevogarConviteSellerAuto">Revogar link</button>
+                </div>
+                <div id="conviteSellerAutoMsg" class="small mt-2"></div>
+              </div>
+            </div>
+
+            <div class="card mt-3" id="cardSubBasesRotevo">
+              <div class="card-header d-flex align-items-center justify-content-between">
+                <span class="fw-semibold">Sub-bases ROTEVO</span>
+                <button type="button" class="btn btn-sm btn-primary" id="btnNovaSubBase">Nova sub-base</button>
+              </div>
+              <div class="card-body">
+                <p class="text-muted small mb-3">Cadastre a coletora, envie o link de vínculo e informe a cobertura de CEP. Sem o aceite, a saída não transfere o pacote.</p>
+                <div id="subBasesVazio" class="text-muted">Nenhuma sub-base cadastrada.</div>
+                <div class="table-responsive d-none" id="subBasesTabelaWrap">
+                  <table class="table align-middle mb-0">
+                    <thead class="table-light">
+                      <tr>
+                        <th>Nome</th>
+                        <th>Situação</th>
+                        <th>Cobertura</th>
+                        <th></th>
+                      </tr>
+                    </thead>
+                    <tbody id="tbody-sub-bases"></tbody>
+                  </table>
+                </div>
+                <div id="subBasesMsg" class="small mt-2"></div>
+              </div>
+            </div>
+
             <!-- Detalhe da Base/Seller selecionado -->
             <div id="seller-detail" class="card mt-3 d-none">
               <div class="card-header d-flex align-items-center justify-content-between">
@@ -158,6 +203,17 @@
                       <button type="button" class="btn btn-soft-danger btn-sm d-none" id="btnPortalDesativar">Desativar acesso</button>
                       <button type="button" class="btn btn-soft-secondary btn-sm" id="btnCopiarLinkPortal">Copiar dados de acesso</button>
                     </div>
+                    <div class="border-top pt-3 mt-3">
+                      <h6 class="fw-semibold mb-2">Link de onboarding</h6>
+                      <p class="text-muted small mb-2">Envie este link para o seller confirmar os dados, autenticar a loja e criar a senha do portal.</p>
+                      <p class="small mb-1 d-none" id="conviteSellerLinkWrap">Link: <a id="conviteSellerUrl" href="#" target="_blank" rel="noopener"></a></p>
+                      <p class="text-muted small mb-2" id="conviteSellerStatus">Nenhum link ativo para este seller.</p>
+                      <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn btn-soft-primary btn-sm" id="btnGerarConviteSeller">Gerar link</button>
+                        <button type="button" class="btn btn-soft-secondary btn-sm d-none" id="btnCopiarConviteSeller">Copiar link</button>
+                        <button type="button" class="btn btn-soft-danger btn-sm d-none" id="btnRevogarConviteSeller">Revogar link</button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -192,22 +248,22 @@
                       <div class="row g-3">
                         <div class="col-12">
                           <label for="base" class="form-label" data-owner-term="nome_da_base">Nome da Base</label>
-                          <input type="text" id="base" class="form-control" required />
+                          <input type="text" id="base" class="form-control" />
                           <div class="invalid-feedback" data-owner-term="informe_nome_base">Informe o nome da base.</div>
                         </div>
                         <div class="col-md-6">
                           <label for="flex" class="form-label">Flex</label>
-                          <input type="text" id="flex" class="form-control moeda" placeholder="R$ 0,00" required />
+                          <input type="text" id="flex" class="form-control moeda" placeholder="R$ 0,00" />
                           <div class="invalid-feedback">Informe o valor Flex.</div>
                         </div>
                         <div class="col-md-6">
                           <label for="shopee" class="form-label">Shopee</label>
-                          <input type="text" id="shopee" class="form-control moeda" placeholder="R$ 0,00" required />
+                          <input type="text" id="shopee" class="form-control moeda" placeholder="R$ 0,00" />
                           <div class="invalid-feedback">Informe o valor Shopee.</div>
                         </div>
                         <div class="col-md-6">
                           <label for="avulso" class="form-label">Avulso</label>
-                          <input type="text" id="avulso" class="form-control moeda" placeholder="R$ 0,00" required />
+                          <input type="text" id="avulso" class="form-control moeda" placeholder="R$ 0,00" />
                           <div class="invalid-feedback">Informe o valor Avulso.</div>
                         </div>
                         <div class="col-md-6 d-flex align-items-end">
@@ -260,12 +316,12 @@
                         <div class="col-md-6">
                           <label for="sellerCnpj" class="form-label" data-owner-term="cnpj_da_entidade">CNPJ da Base</label>
                           <input type="text" id="sellerCnpj" class="form-control" placeholder="00.000.000/0000-00">
-                          <div class="form-text small" id="sellerCnpjHelp">Opcional quando o owner for do tipo Subbase.</div>
+                          <div class="form-text small" id="sellerCnpjHelp">Opcional. Se informar, o CNPJ precisa ser válido.</div>
                         </div>
                         <div class="col-md-6">
                           <label for="sellerCep" class="form-label">CEP</label>
                           <input type="text" id="sellerCep" class="form-control" placeholder="00000-000" maxlength="9" inputmode="numeric">
-                          <div class="form-text small" id="sellerCepHelp">Digite o CEP e saia do campo para preencher o endereço.</div>
+                          <div class="form-text small" id="sellerCepHelp">Opcional. Digite o CEP e saia do campo para preencher o endereço.</div>
                         </div>
                         <div class="col-md-8">
                           <label for="sellerRua" class="form-label">Rua</label>
@@ -449,7 +505,7 @@
     </script>
 
     <script src="assets/js/components/pix-chave.js?v=3"></script>
-    <script src="assets/js/pages/tracking-base.init.js?v=7"></script>
+    <script src="assets/js/pages/tracking-base.init.js?v=12"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>

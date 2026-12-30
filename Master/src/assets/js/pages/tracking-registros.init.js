@@ -634,6 +634,12 @@ function augmentEntregadoresFromRows(rows){
     if (lower === "encerrado sistema" || lower === "encerrado pelo sistema" || lower === "encerrado_sistema" || lower === "encerrado") {
       return "Encerrado";
     }
+    if (lower === "enviado sub base" || lower === "enviado à sub base" || lower === "enviado a sub base") {
+      return "Enviado à sub-base";
+    }
+    if (lower === "recebido transportadora" || lower === "recebido da transportadora") {
+      return "Recebido da transportadora";
+    }
     return s.toUpperCase();
   }
 
@@ -706,6 +712,8 @@ function augmentEntregadoresFromRows(rows){
     criado_coleta: "Pacote coletado",
     ml_int_sync: "Importado do Mercado Livre",
     shopee_int_sync: "Importado da Shopee",
+    hub_copia_envio: "Dados do pacote recebidos",
+    hub_transferencia_recebida: "Recebido da transportadora",
     cancelado_plataforma: "Cancelado na plataforma: verificar devolução",
     reatribuido: "Entregador reatribuído",
     reatribuicao: "Entregador reatribuído",
@@ -2211,6 +2219,9 @@ function setupPagerEvents() {
       var d = saida.detail || {};
       var statusClass = getStatusClass(saida.situacao_label || saida.status);
       var statusText = formatStatusForDisplay(saida.situacao_label || saida.status);
+      var provaColetora = saida.coletora_entrega && saida.coletora_entrega.entregue_com_comprovante
+        ? '<div class="alert alert-info py-2 small mb-3" role="status">A coletora registrou entrega com comprovante. A situação deste pacote permanece a da sua operação.</div>'
+        : "";
       var acaoDetalhe = String(saida.acao_label || "").trim();
       if (!acaoDetalhe) {
         var codigoAcao = String(saida.acao || "").trim().toLowerCase();
@@ -2482,6 +2493,7 @@ function setupPagerEvents() {
             (relativoTxt ? '<span class="small text-muted">' + escapeHtml(relativoTxt) + "</span>" : "") +
           "</div>" +
           acoesHtml +
+          provaColetora +
           tamanhoBlock +
           destinoBlock +
           mlBlock +
