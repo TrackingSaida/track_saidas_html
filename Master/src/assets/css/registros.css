@@ -135,3 +135,17 @@ button.reg-g-chip:focus-visible { background: #fde68a; outline: none; }
   .reg-table td.reg-col-entrada { display: none; }
   .reg-table td.reg-col-pacote { grid-column: 2; grid-row: 1; min-width: 0; }
 }
+
+.reg-criterio-data {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.reg-criterio-data .btn {
+  flex: 1 1 8.5rem;
+}
+
+#registros-period-panel.show {
+  z-index: 1100;
+}
