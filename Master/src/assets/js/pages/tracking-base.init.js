@@ -189,10 +189,13 @@ async function apiDelete(id) {
     const mlHtml = mlContas.length
       ? `<div class="small text-muted">Mercado Livre: ${mlNomes} · <a href="tracking-autenticacao.html">Gerenciar em Autenticação</a></div>`
       : "";
+    const entregaHtml = b.entrega_pedidos
+      ? `<div class="small text-muted">Entrega pedidos nossos</div>`
+      : "";
     return `
       <tr class="row-selectable" data-id="${id}">
         <td class="text-center"><input class="form-check-input sel-row" type="radio" name="sel-base" value="${id}"></td>
-        <td>${b.base || ("#" + id)}${mlHtml}</td>
+        <td>${b.base || ("#" + id)}${entregaHtml}${mlHtml}</td>
         <td class="text-end">R$ ${Number(b.ml).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.shopee).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.avulso).toFixed(2).replace(".", ",")}</td>
@@ -494,6 +497,13 @@ async function apiDelete(id) {
     }
     aplicarPeriodoFechamento(data?.periodo_fechamento);
 
+    if (qs("#entregaPedidos")) qs("#entregaPedidos").checked = !!data?.entrega_pedidos;
+    limparPrecoPagarForm();
+    atualizarBlocoEntregaPedidos(data);
+    if (data?.id_base && data?.entrega_pedidos && podeMarcarEntregaPedidos(data)) {
+      carregarPrecoPagar(data.id_base);
+    }
+
     atualizarAjudaCamposSeller();
     formModal.show();
   }
@@ -544,8 +554,101 @@ async function apiDelete(id) {
     }
   }
 
+  function podeMarcarEntregaPedidos(data) {
+    return clientesModoAtual() === "ambos" && !(data && data.tem_autenticacao);
+  }
+
+  function atualizarBlocoEntregaPedidos(data) {
+    const bloco = qs("#blocoEntregaPedidos");
+    const blocoPreco = qs("#blocoPrecoPagar");
+    const toggle = qs("#entregaPedidos");
+    const pode = podeMarcarEntregaPedidos(data);
+    if (bloco) bloco.classList.toggle("d-none", !pode);
+    if (!pode && toggle) toggle.checked = false;
+    const ligado = pode && !!toggle?.checked;
+    if (blocoPreco) blocoPreco.classList.toggle("d-none", !ligado);
+  }
+
+  function formatMoedaInputPagar(valor) {
+    if (valor == null || valor === "") return "";
+    const n = Number(valor);
+    if (!Number.isFinite(n)) return "";
+    return `R$ ${n.toFixed(2).replace(".", ",")}`;
+  }
+
+  function atualizarBadgePrecoPagar(campo, origem) {
+    const el = qs(`#lblPagar${campo}`);
+    if (!el) return;
+    const proprio = String(origem || "").toLowerCase() === "proprio";
+    el.textContent = proprio ? "Preço próprio" : "Padrão";
+    el.className = proprio ? "badge bg-warning-subtle text-warning" : "badge bg-light text-muted";
+  }
+
+  let PRECO_PAGAR_GLOBAL = { shopee_valor: null, ml_valor: null, avulso_valor: null };
+
+  function limparPrecoPagarForm() {
+    PRECO_PAGAR_GLOBAL = { shopee_valor: null, ml_valor: null, avulso_valor: null };
+    ["Shopee", "Ml", "Avulso"].forEach((c) => {
+      const inp = qs(`#pagar${c}`);
+      if (inp) inp.value = "";
+      atualizarBadgePrecoPagar(c, "global");
+    });
+  }
+
+  function aplicarPrecoPagarView(data) {
+    const mapa = { Shopee: "shopee_valor", Ml: "ml_valor", Avulso: "avulso_valor" };
+    const global = data?.global || {};
+    PRECO_PAGAR_GLOBAL = {
+      shopee_valor: global.shopee_valor != null ? Number(global.shopee_valor) : null,
+      ml_valor: global.ml_valor != null ? Number(global.ml_valor) : null,
+      avulso_valor: global.avulso_valor != null ? Number(global.avulso_valor) : null,
+    };
+    const origem = data?.origem || {};
+    const fonte = data?.efetivo || global;
+    Object.entries(mapa).forEach(([label, key]) => {
+      const inp = qs(`#pagar${label}`);
+      if (inp) inp.value = formatMoedaInputPagar(fonte[key]);
+      atualizarBadgePrecoPagar(label, origem[key] || "global");
+    });
+  }
+
+  async function carregarPrecoPagar(idBase) {
+    if (!idBase) {
+      limparPrecoPagarForm();
+      return;
+    }
+    try {
+      const data = await http(`${API_URL}/base-repasse/bases/${encodeURIComponent(idBase)}/preco-pagar`);
+      aplicarPrecoPagarView(data);
+    } catch (_) {
+      limparPrecoPagarForm();
+    }
+  }
+
+  function valorCanalOuNullSePadrao(inputSel, globalKey) {
+    const raw = qs(inputSel)?.value?.trim();
+    if (!raw) return null;
+    const valor = parseMoeda(raw);
+    const padrao = PRECO_PAGAR_GLOBAL[globalKey];
+    if (padrao != null && Number(valor) === Number(padrao)) return null;
+    return valor;
+  }
+
+  async function salvarPrecoPagar(idBase) {
+    if (!idBase || !qs("#entregaPedidos")?.checked) return;
+    const body = {
+      shopee_valor: valorCanalOuNullSePadrao("#pagarShopee", "shopee_valor"),
+      ml_valor: valorCanalOuNullSePadrao("#pagarMl", "ml_valor"),
+      avulso_valor: valorCanalOuNullSePadrao("#pagarAvulso", "avulso_valor"),
+    };
+    await http(`${API_URL}/base-repasse/bases/${encodeURIComponent(idBase)}/preco-pagar`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+  }
+
   function formPayload() {
-    return {
+    const payload = {
       base: normalizeNome(qs("#base").value || ""),
       ml: parseMoeda(qs("#flex").value),
       shopee: parseMoeda(qs("#shopee").value),
@@ -555,6 +658,10 @@ async function apiDelete(id) {
       agenda_coleta_confirmada: qs("#agendaConfirmada").checked,
       periodo_fechamento: periodoFechamentoDoFormulario(),
     };
+    if (podeMarcarEntregaPedidos({ tem_autenticacao: false })) {
+      payload.entrega_pedidos = !!qs("#entregaPedidos")?.checked;
+    }
+    return payload;
   }
 
   let PORTAL_ACCESS = null;
@@ -1124,6 +1231,12 @@ async function apiDelete(id) {
       qs("#btnHeaderDel").disabled = true;
     };
 
+    qs("#entregaPedidos")?.addEventListener("change", () => {
+      atualizarBlocoEntregaPedidos({ tem_autenticacao: false, id_base: qs("#baseId")?.value || null });
+      const idForm = qs("#baseId")?.value;
+      if (qs("#entregaPedidos")?.checked && idForm) carregarPrecoPagar(idForm);
+    });
+
     qs("#btnAdd")?.addEventListener("click", openNovaBase);
     qs("#btnAddManual")?.addEventListener("click", openNovaBase);
     qs("#btnImportPlanilha")?.addEventListener("click", () => openImportModal());
@@ -1278,6 +1391,9 @@ async function apiDelete(id) {
         } else {
           const created = await apiCreate(payload);
           baseIdForSeller = created?.id_base || null;
+        }
+        if (payload.entrega_pedidos && baseIdForSeller != null) {
+          await salvarPrecoPagar(baseIdForSeller);
         }
 
         // Atualiza CNPJ/endereço do Seller para este owner/base (um registro por base)

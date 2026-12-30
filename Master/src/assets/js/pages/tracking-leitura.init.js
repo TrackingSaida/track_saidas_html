@@ -16,6 +16,43 @@
     const n = parseInt(raw, 10);
     return Number.isFinite(n) && n > 0 ? n : null;
   }
+  function destinoAtual() {
+    const raw = String(selEnt?.value || "").trim();
+    const nome = selEnt?.options?.[selEnt.selectedIndex]?.text?.trim() || "";
+    if (!raw) return { tipo: "", id: null, nome: "" };
+    if (raw.startsWith("b:")) {
+      const id = Number(raw.slice(2));
+      return { tipo: "base", id: Number.isFinite(id) ? id : null, nome };
+    }
+    const motoboyId = raw.startsWith("m:") ? Number(raw.slice(2)) : parseInt(raw, 10);
+    return { tipo: "motoboy", id: Number.isFinite(motoboyId) ? motoboyId : null, nome };
+  }
+  function motoboyIdAtual() {
+    const d = destinoAtual();
+    return d.tipo === "motoboy" ? d.id : null;
+  }
+  function atualizarHintRepasse() {
+    const hint = $("hintRepasseBase");
+    if (!hint) return;
+    const d = destinoAtual();
+    if (d.tipo === "base" && d.nome) {
+      hint.textContent = `Este volume vai para A pagar de ${d.nome}.`;
+      hint.classList.remove("d-none");
+    } else {
+      hint.textContent = "";
+      hint.classList.add("d-none");
+    }
+  }
+  function payloadDestinoLeitura() {
+    const d = destinoAtual();
+    if (d.tipo === "base" && d.id) {
+      return { repasse_base_id: d.id, motoboy_id: undefined, entregador: undefined };
+    }
+    return {
+      motoboy_id: d.id,
+      entregador: d.nome || entregadoresMap.get(String(d.id || "")) || "",
+    };
+  }
   const inpCod = $("codigo");
   const btnReg = $("btnRegistrar");
   const btnLancarAvulso = $("btnLancarAvulso");
@@ -39,6 +76,9 @@
     }
     if (key === "enviado sub base" || key === "enviado à sub base" || key === "enviado a sub base") {
       return "Enviado à sub-base";
+    }
+    if (key === "enviado para base" || key === "enviado para a base") {
+      return "Enviado para a base";
     }
     if (key === "recebido transportadora" || key === "recebido da transportadora") {
       return "Recebido da transportadora";
@@ -131,8 +171,10 @@
       info.textContent = "";
       return;
     }
-    if (!selEnt?.value) {
-      info.textContent = "Selecione o motoboy para recuperar a leitura em aberto.";
+    if (!motoboyIdAtual()) {
+      info.textContent = destinoAtual().tipo === "base"
+        ? "Esta leitura vai para a base. A sessão em aberto vale só para motoboy."
+        : "Selecione o motoboy para recuperar a leitura em aberto.";
       return;
     }
     if (sessaoServidor.carregando) {
@@ -177,7 +219,7 @@
       updateSummary();
       return false;
     }
-    const motoboyId = parseInt(selEnt?.value || "", 10);
+    const motoboyId = motoboyIdAtual();
     if (!motoboyId) {
       limparSessaoServidor();
       limparTotaisDiaMotoboy();
@@ -218,7 +260,7 @@
 
   async function finalizarLeituraDaSessao() {
     if (finalizandoLeitura) return;
-    const motoboyId = parseInt(selEnt?.value || "", 10);
+    const motoboyId = motoboyIdAtual();
     if (!motoboyId) {
       showMsgIcon("alerta", "Selecione o motoboy para finalizar a leitura.");
       return;
@@ -366,8 +408,8 @@ function atualizarVistaMonitorLeituras() {
   if (el("monitor-sessao-total")) {
     el("monitor-sessao-total").textContent = `Nesta leitura: ${sessao.total}`;
   }
-  const entVal = selEnt?.value?.trim();
-  const entNome = entVal ? (selEnt?.options[selEnt?.selectedIndex]?.text?.trim() || entregadoresMap.get(entVal) || "") : "";
+  const destMonitor = destinoAtual();
+  const entNome = destMonitor.nome || "";
   if (el("monitor-entregador")) el("monitor-entregador").textContent = entNome || "—";
   const firstRow = tbLast?.children[0];
   const wrap = el("monitor-ultima-wrapper");
@@ -790,16 +832,19 @@ function setModoRemoverLeitura(ativo) {
 }
 
 async function removerLeituraPorCodigoWeb(codigo) {
-  const motoboyId = Number(selEnt?.value || document.getElementById("entregador")?.value || 0) || null;
-  if (!motoboyId) {
-    showMsgIcon("erro", "Selecione o motoboy.");
+  const dest = destinoAtual();
+  const motoboyId = motoboyIdAtual();
+  const destBase = dest.tipo === "base" && dest.id;
+  if (!motoboyId && !destBase) {
+    showMsgIcon("erro", "Selecione o motoboy ou a base que entrega.");
     Sound.play("err");
     return { ok: false, tipo: "sem_entregador" };
   }
   const resp = await TrackAPI.removerLeituraPorCodigo({
     codigo,
     fluxo: "saida",
-    motoboy_id: motoboyId,
+    motoboy_id: destBase ? undefined : motoboyId,
+    repasse_base_id: destBase ? dest.id : undefined,
   });
   if (!resp.ok) {
     const detail = resp.data?.detail;
@@ -1029,9 +1074,9 @@ function createRow(row){
       : Promise.reject(new Error("TrackAPI.getMotoboys não disponível"));
   }
   // Leitura otimizada de saída: usa POST /saidas/ler (1 SELECT + INSERT/UPDATE no backend).
-  function apiLerSaida({ entregador_id, entregador, motoboy_id, codigo, servico, registrar_nao_coletado, qr_payload_raw, id_vinculo_sub_base }){
+  function apiLerSaida({ entregador_id, entregador, motoboy_id, repasse_base_id, codigo, servico, registrar_nao_coletado, qr_payload_raw, id_vinculo_sub_base }){
     return window.TrackAPI?.lerSaida
-      ? TrackAPI.lerSaida({ entregador_id, entregador, motoboy_id, codigo, servico, registrar_nao_coletado, qr_payload_raw, id_vinculo_sub_base })
+      ? TrackAPI.lerSaida({ entregador_id, entregador, motoboy_id, repasse_base_id, codigo, servico, registrar_nao_coletado, qr_payload_raw, id_vinculo_sub_base })
       : Promise.reject(new Error("TrackAPI.lerSaida não disponível"));
   }
 
@@ -1062,9 +1107,9 @@ function createRow(row){
     const motoboyOn = !vinculoSubBaseId();
     if (selEnt) selEnt.disabled = !motoboyOn;
   });
-  function apiConfirmarNovaSaidaMesmoEntregador({ id_saida, motoboy_id, entregador_id, entregador, origem }){
+  function apiConfirmarNovaSaidaMesmoEntregador({ id_saida, motoboy_id, entregador_id, entregador, repasse_base_id, origem }){
     return window.TrackAPI?.confirmarNovaSaidaMesmoEntregador
-      ? TrackAPI.confirmarNovaSaidaMesmoEntregador({ id_saida, motoboy_id, entregador_id, entregador, origem })
+      ? TrackAPI.confirmarNovaSaidaMesmoEntregador({ id_saida, motoboy_id, entregador_id, entregador, repasse_base_id, origem })
       : Promise.reject(new Error("TrackAPI.confirmarNovaSaidaMesmoEntregador não disponível"));
   }
   function apiRegistrarSaida({ entregador_id, entregador, codigo, servico }){
@@ -1072,9 +1117,9 @@ function createRow(row){
       ? TrackAPI.registerSaida({ entregador_id, entregador, codigo, servico })
       : Promise.reject(new Error("TrackAPI.registerSaida não disponível"));
   }
-  function apiLancarAvulso({ motoboy_id, entregador, identificacao, quantidade, foto_object_key, photo_id, campos, motivo_excepcional }){
+  function apiLancarAvulso({ motoboy_id, entregador, repasse_base_id, identificacao, quantidade, foto_object_key, photo_id, campos, motivo_excepcional }){
     return window.TrackAPI?.lancarAvulso
-      ? TrackAPI.lancarAvulso({ motoboy_id, entregador, identificacao, quantidade, foto_object_key, photo_id, campos, motivo_excepcional })
+      ? TrackAPI.lancarAvulso({ motoboy_id, entregador, repasse_base_id, identificacao, quantidade, foto_object_key, photo_id, campos, motivo_excepcional })
       : Promise.reject(new Error("TrackAPI.lancarAvulso não disponível"));
   }
   function apiListAvulsosPendentes(opts){
@@ -1263,8 +1308,30 @@ function createRow(row){
   // Cache id_motoboy -> nome para lookups; meta inclui avulso_exige_foto quando a API retornar.
   let entregadoresMap = new Map(); // id_motoboy -> nome (mantido para compat.)
   let motoboysMetaMap = new Map(); // id_motoboy -> { avulso_exige_foto }
+  let basesEntregaMap = new Map();
+  async function loadBasesQueEntregam() {
+    basesEntregaMap = new Map();
+    const modo = String(window.__USER__?.clientes_modo || window.CLIENTES_MODO || "").toLowerCase();
+    if (modo && modo !== "ambos") return [];
+    try {
+      const api = (typeof window.getTrackApiUrl === "function" ? window.getTrackApiUrl() : "").replace(/\/+$/, "");
+      const res = await fetch(`${api}/base-repasse/bases`, { credentials: "include" });
+      if (!res.ok) return [];
+      const raw = await res.json();
+      const lista = Array.isArray(raw) ? raw : [];
+      return lista.map((b) => {
+        const id = b.id_base;
+        const nome = String(b.base || `#${id}`).trim();
+        basesEntregaMap.set(String(id), nome);
+        return { id, nome };
+      }).filter((b) => b.id != null);
+    } catch (_) {
+      return [];
+    }
+  }
+
   function loadMotoboys(){
-    return apiGetMotoboys().then(res => {
+    return Promise.all([apiGetMotoboys(), loadBasesQueEntregam()]).then(([res, bases]) => {
       const raw = Array.isArray(res) ? res : (res?.data ?? []);
       entregadoresMap = new Map();
       motoboysMetaMap = new Map();
@@ -1298,9 +1365,20 @@ function createRow(row){
           }) === idx;
         });
       if (!selEnt) return;
-      selEnt.innerHTML =
-        '<option value="" selected disabled>Motoboy obrigatório</option>' +
-        opts.map(o => `<option value="${o.id}">${o.nome}</option>`).join("");
+      if (bases.length) {
+        selEnt.innerHTML =
+          '<option value="" selected disabled>Selecione o destino</option>' +
+          '<optgroup label="Motoboys">' +
+          opts.map(o => `<option value="m:${o.id}">${o.nome}</option>`).join("") +
+          "</optgroup>" +
+          '<optgroup label="Bases que entregam">' +
+          bases.map((b) => `<option value="b:${b.id}">${b.nome}</option>`).join("") +
+          "</optgroup>";
+      } else {
+        selEnt.innerHTML =
+          '<option value="" selected disabled>Motoboy obrigatório</option>' +
+          opts.map(o => `<option value="${o.id}">${o.nome}</option>`).join("");
+      }
       selEnt.selectedIndex = 0; // não lembrar último
       onEntregadorChange();
     }).catch(() => { showMsgIcon("erro","Falha ao carregar motoboys."); Sound.play("err"); });
@@ -1308,7 +1386,9 @@ function createRow(row){
 
   function onEntregadorChange(){
     clearUltimos();
-    const entNow = selEnt?.value || "";
+    const dest = destinoAtual();
+    const entNow = dest.tipo === "motoboy" ? String(dest.id || "") : "";
+    atualizarHintRepasse();
     atualizarVistaMonitorLeituras(); // atualiza "Entregador selecionado" no Modo Monitor
     if (!entNow) return;
     // renderiza pendentes deste entregador (ficam como "Enviando…")
@@ -1394,16 +1474,17 @@ async function registrar() {
 
   try {
     const vinculoId = vinculoSubBaseId();
-    const motoboyIdRaw = selEnt?.value?.trim() || "";
-    if (!vinculoId && !motoboyIdRaw) {
-      showMsgIcon("erro", "Selecione o motoboy ou a sub-base.");
+    const dest = destinoAtual();
+    if (!vinculoId && !dest.id) {
+      showMsgIcon("erro", "Selecione o motoboy, a base que entrega ou a sub-base.");
       Sound.play("err");
       return { ok:false, tipo:"sem_entregador" };
     }
-    const motoboyId = vinculoId ? null : parseInt(motoboyIdRaw, 10);
+    const motoboyId = (vinculoId || dest.tipo === "base") ? null : dest.id;
+    const repasseBaseId = !vinculoId && dest.tipo === "base" ? dest.id : null;
     const entregador = vinculoId
       ? (selVinculo?.options[selVinculo.selectedIndex]?.text?.trim() || "Sub-base")
-      : (selEnt?.options[selEnt.selectedIndex]?.text?.trim() || entregadoresMap.get(motoboyIdRaw) || "");
+      : (dest.nome || "");
 
     const rawInput = inpCod?.value || "";
     if (!rawInput.trim()) {
@@ -1515,7 +1596,8 @@ async function registrar() {
     // POST /saidas/ler — 1 request leve (sem GET listar). Backend: 1 SELECT + 1 INSERT/UPDATE.
     const res = await apiLerSaida({
       motoboy_id: motoboyId,
-      entregador,
+      entregador: repasseBaseId ? undefined : entregador,
+      repasse_base_id: repasseBaseId || undefined,
       codigo: codigoFinal,
       servico,
       qr_payload_raw: cls.qr_payload_raw || undefined,
@@ -1616,7 +1698,9 @@ async function registrar() {
         if (wasActiveOverlay) { try { window.leituraStartScanner?.(); } catch (_) { overlay.style.display = "block"; } }
         return { ok:false, tipo:"ja_saiu", backend_processing_ms };
       }
-      const patchBody = pedidoEntregue
+      const patchBody = repasseBaseId
+        ? { repasse_base_id: repasseBaseId }
+        : pedidoEntregue
         ? { motoboy_id: motoboyId, entregador }
         : { status: "Saiu para entrega", motoboy_id: motoboyId, entregador };
       const patchResp = window.TrackAPI?.updateSaida
@@ -1691,7 +1775,8 @@ async function registrar() {
     if (res.status === 409 && res.code === "LEITURA_DIA_ANTERIOR") {
       revertOtimista();
       const idSaida = res.data?.id_saida;
-      const motoboyNome = res.data?.motoboy_nome || entregador || "Motoboy";
+      const destNome = res.data?.motoboy_nome || entregador || (repasseBaseId ? "a base" : "Motoboy");
+      const destLabel = repasseBaseId ? "a base" : "o motoboy";
       const dataAnteriorIso = String(res.data?.data_operacional_anterior || "").trim();
       const dataAnteriorFmt = dataAnteriorIso
         ? (() => {
@@ -1710,7 +1795,7 @@ async function registrar() {
         icon: "warning",
         title: "Pedido já lido em data anterior",
         html: `
-          <p>Este pedido já foi lido em <strong>${dataAnteriorFmt}</strong> para o motoboy <strong>${motoboyNome}</strong>.</p>
+          <p>Este pedido já foi lido em <strong>${dataAnteriorFmt}</strong> para ${destLabel} <strong>${destNome}</strong>.</p>
           <p>Deseja confirmar que ele está saindo novamente para entrega hoje, <strong>${hojeFmt}</strong>?</p>
         `,
         showCancelButton: true,
@@ -1726,7 +1811,8 @@ async function registrar() {
       const confirmResp = await apiConfirmarNovaSaidaMesmoEntregador({
         id_saida: idSaida,
         motoboy_id: motoboyId,
-        entregador: entregador,
+        entregador: repasseBaseId ? undefined : entregador,
+        repasse_base_id: repasseBaseId || undefined,
         origem: "web"
       });
       if (!confirmResp.ok) {
@@ -1797,7 +1883,15 @@ async function registrar() {
         return { ok:false, tipo:"nao_coletado_cancelado", backend_processing_ms };
       }
       const postResp = window.TrackAPI?.lerSaida
-        ? await TrackAPI.lerSaida({ codigo: codigoFinal, motoboy_id: motoboyId, entregador, servico, registrar_nao_coletado: true, qr_payload_raw: cls.qr_payload_raw || undefined })
+        ? await TrackAPI.lerSaida({
+            codigo: codigoFinal,
+            motoboy_id: motoboyId,
+            entregador: repasseBaseId ? undefined : entregador,
+            repasse_base_id: repasseBaseId || undefined,
+            servico,
+            registrar_nao_coletado: true,
+            qr_payload_raw: cls.qr_payload_raw || undefined
+          })
         : { ok: false, data: null, error: "TrackAPI.lerSaida não disponível" };
       if (!postResp.ok) {
         showMsgIcon("erro", postResp.error || "Erro ao registrar.");
@@ -1806,19 +1900,24 @@ async function registrar() {
       }
       if (timeoutProcessando) { clearTimeout(timeoutProcessando); timeoutProcessando = null; }
       const data = postResp.data || {};
+      const statusRetry = repasseBaseId
+        ? (data?.situacao_label || data?.status || "Enviado para a base")
+        : "Não Coletado";
       appendOrUpdateRow({
         tsFmt: new Date().toLocaleString("pt-BR"),
-        entregador,
+        entregador: repasseBaseId ? (entregador || "a base") : entregador,
         codigo: codigoFinal,
         servico,
-        status: "Não Coletado",
+        status: statusRetry,
         id_saida: data?.id_saida,
         is_grande: !!data?.is_grande,
         duplicado: false
       });
       codigosLidosSessao.add(codigoFinal);
       updateSummary();
-      showMsgIcon("alerta", `Registrado como Não Coletado: ${codigoFinal}`);
+      showMsgIcon("alerta", repasseBaseId
+        ? `Registrado como Enviado para a base: ${codigoFinal}`
+        : `Registrado como Não Coletado: ${codigoFinal}`);
       Sound.play("warn");
       if (inpCod) { inpCod.value = ""; inpCod.focus(); }
       return { ok:true, tipo:"nao_coletado_registrado", codigo: codigoFinal, backend_processing_ms };
@@ -2170,14 +2269,15 @@ async function loadSchemaCamposAvulso(contexto) {
 
 btnSelecionarAvulso?.addEventListener("click", async (e) => {
   e.preventDefault();
-  const motoboyIdRaw = selEnt?.value?.trim() || "";
-  if (!motoboyIdRaw) {
-    showMsgIcon("erro", "Selecione o motoboy.");
+  const destSel = destinoAtual();
+  if (!destSel.id) {
+    showMsgIcon("erro", "Selecione o motoboy ou a base que entrega.");
     Sound.play("err");
     return;
   }
-  const motoboyId = parseInt(motoboyIdRaw, 10);
-  const entregador = selEnt?.options[selEnt.selectedIndex]?.text?.trim() || entregadoresMap.get(motoboyIdRaw) || "";
+  const motoboyId = destSel.tipo === "motoboy" ? destSel.id : null;
+  const repasseBaseId = destSel.tipo === "base" ? destSel.id : null;
+  const entregador = destSel.nome || "";
 
   let itemsCache = [];
 
@@ -2278,7 +2378,8 @@ btnSelecionarAvulso?.addEventListener("click", async (e) => {
   const item = modal.value;
   const res = await apiLerSaida({
     motoboy_id: motoboyId,
-    entregador,
+    entregador: repasseBaseId ? undefined : entregador,
+    repasse_base_id: repasseBaseId || undefined,
     codigo: item.codigo,
     servico: "Avulso",
   });
@@ -2318,14 +2419,16 @@ btnSelecionarAvulso?.addEventListener("click", async (e) => {
 
 btnLancarAvulso?.addEventListener("click", async (e) => {
   e.preventDefault();
-  const motoboyIdRaw = selEnt?.value?.trim() || "";
-  if (!motoboyIdRaw) {
-    showMsgIcon("erro", "Selecione o motoboy.");
+  const destAvulso = destinoAtual();
+  if (!destAvulso.id) {
+    showMsgIcon("erro", "Selecione o motoboy ou a base que entrega.");
     Sound.play("err");
     return;
   }
-  const motoboyId = parseInt(motoboyIdRaw, 10);
-  const entregador = selEnt?.options[selEnt.selectedIndex]?.text?.trim() || entregadoresMap.get(motoboyIdRaw) || "";
+  const motoboyId = destAvulso.tipo === "motoboy" ? destAvulso.id : null;
+  const repasseBaseId = destAvulso.tipo === "base" ? destAvulso.id : null;
+  const entregador = destAvulso.nome || "";
+  const motoboyIdRaw = motoboyId != null ? String(motoboyId) : "";
   const roleUser = Number(window.__USER__?.role);
   const isStaff = [0, 1, 2, 3].includes(roleUser);
   const exigeFotoGlobal = !!(window.__USER__?.avulso_exige_foto);
@@ -2432,7 +2535,8 @@ btnLancarAvulso?.addEventListener("click", async (e) => {
   }
   const res = await apiLancarAvulso({
     motoboy_id: motoboyId,
-    entregador,
+    entregador: repasseBaseId ? undefined : entregador,
+    repasse_base_id: repasseBaseId || undefined,
     identificacao: identificacao.trim() || null,
     quantidade,
     foto_object_key: fotoPayload.foto_object_key,

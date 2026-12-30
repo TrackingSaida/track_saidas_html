@@ -213,7 +213,8 @@ async function loadSellers() {
 
         const mlIntList = await mlIntRes.json();
         const shopeeList = shopeeRes.ok ? await shopeeRes.json() : [];
-        state.bases = basesRes.ok ? await basesRes.json() : [];
+        const basesAll = basesRes.ok ? await basesRes.json() : [];
+        state.bases = (Array.isArray(basesAll) ? basesAll : []).filter((b) => !b.entrega_pedidos);
 
         state.contas = [
             ...mlIntList.map(x => ({ ...x, platform: "mercado_livre" })),
