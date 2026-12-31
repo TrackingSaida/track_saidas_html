@@ -24,8 +24,8 @@
       /psycopg|sqlalchemy|undefinedcolumn|programmingerror|operationalerror|traceback|sqlstate|does not exist|sqlalche\.me|left outer join|\[sql:|select\s+.+\s+from\s+/i.test(
         text
       ) ||
-      text.length > 240 ||
-      (text.includes("\n") && text.length > 120);
+      text.length > 800 ||
+      (text.includes("\n") && text.length > 400);
     if (tecnico) return fallback || MSG_FALHA;
     return text;
   }

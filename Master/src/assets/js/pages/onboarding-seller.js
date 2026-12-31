@@ -10,6 +10,8 @@
     shopee: (params.get("shopee") || "").trim(),
     ja: (params.get("ja") || "").trim(),
     motivo: (params.get("motivo") || "").trim(),
+    loja: (params.get("loja") || "").trim(),
+    areas: (params.get("areas") || "").trim(),
     visto: false,
   };
   const USO_KEY = "ob-uso:" + token;
@@ -38,7 +40,7 @@
   function limparUrlPublica() {
     try {
       const url = new URL(window.location.href);
-      ["u", "ml", "shopee", "ja", "motivo", "erro"].forEach((chave) => url.searchParams.delete(chave));
+      ["u", "ml", "shopee", "ja", "motivo", "erro", "loja", "areas"].forEach((chave) => url.searchParams.delete(chave));
       window.history.replaceState({}, "", url.pathname + url.search);
     } catch (_) {}
   }
@@ -46,6 +48,18 @@
   const usoUrl = (params.get("u") || "").trim();
   if (usoUrl) guardarUso(usoUrl);
   limparUrlPublica();
+
+  function textoConflitoCobertura(loja, areas) {
+    const nome = String(loja || "").trim();
+    const area = String(areas || "").trim();
+    if (nome && area) {
+      return "A loja " + nome + " já está autenticada em outra operação. Áreas em conflito: " + area + ".";
+    }
+    if (nome) {
+      return "A loja " + nome + " já está autenticada em outra operação com cobertura na mesma área.";
+    }
+    return "Esta operação cobre a mesma área de outra operação já autenticada para a sua loja.";
+  }
 
   const qs = (s) => document.querySelector(s);
   const digits = (v) => String(v || "").replace(/\D+/g, "");
@@ -328,7 +342,7 @@
       msg("Shopee autenticada.", "success");
     }
     if (retornoOauth.motivo === "cobertura") {
-      msg("Esta operação cobre a mesma área de outra operação já autenticada para a sua loja.", "danger");
+      msg(textoConflitoCobertura(retornoOauth.loja, retornoOauth.areas), "danger");
     } else if (retornoOauth.ml === "erro") {
       msg("Não foi possível vincular o Mercado Livre. A conta pode já estar em outro seller desta operação.", "danger");
     } else if (retornoOauth.shopee === "erro") {

@@ -127,6 +127,18 @@ function escapeHtml(text) {
     return div.innerHTML;
 }
 
+function textoConflitoCobertura(loja, areas) {
+    const nome = String(loja || "").trim();
+    const area = String(areas || "").trim();
+    if (nome && area) {
+        return `A loja ${nome} já está autenticada em outra operação. Áreas em conflito: ${area}.`;
+    }
+    if (nome) {
+        return `A loja ${nome} já está autenticada em outra operação com cobertura na mesma área.`;
+    }
+    return "Esta operação cobre a mesma área de outra operação já autenticada para a sua loja.";
+}
+
 function notificar(icon, title, text) {
     if (typeof Swal !== "undefined") {
         const multilinha = String(text || "").indexOf("\n") >= 0;
@@ -670,8 +682,8 @@ function mostrarForaCobertura(linhas, pedidos) {
 function checkReturnFromAuth() {
     const params = new URLSearchParams(window.location.search);
     const retornos = [
-        { chave: "ml", texto: "A conta foi autorizada. Você já pode sincronizar os pedidos. Associar a um cliente é opcional." },
-        { chave: "shopee", texto: "A loja Shopee foi autorizada. Você já pode sincronizar os pedidos. Associar a um cliente é opcional." },
+        { chave: "ml", texto: "A conta foi autorizada. Você já pode sincronizar os pedidos. Se ela aparecer sem cliente, associe o cadastro nesta tela." },
+        { chave: "shopee", texto: "A loja Shopee foi autorizada. Você já pode sincronizar os pedidos. Se ela aparecer sem cliente, associe o cadastro nesta tela." },
     ];
     retornos.forEach(({ chave, texto }) => {
         if (params.get(chave) === "erro" && (params.get("motivo") === "cobertura" || params.get("motivo") === "modo")) {
@@ -681,7 +693,7 @@ function checkReturnFromAuth() {
                     icon: "error",
                     title: cobertura ? "Cobertura em conflito" : "Autenticação indisponível",
                     text: cobertura
-                        ? "Esta operação cobre a mesma área de outra operação já autenticada para a sua loja."
+                        ? textoConflitoCobertura(params.get("loja"), params.get("areas"))
                         : "Disponível apenas quando a operação trabalha com sellers.",
                 });
             }
@@ -689,6 +701,8 @@ function checkReturnFromAuth() {
                 const url = new URL(window.location.href);
                 url.searchParams.delete(chave);
                 url.searchParams.delete("motivo");
+                url.searchParams.delete("loja");
+                url.searchParams.delete("areas");
                 window.history.replaceState({}, "", url.toString());
             } catch (_) {}
             return;
