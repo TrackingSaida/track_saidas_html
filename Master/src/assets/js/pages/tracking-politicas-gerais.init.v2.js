@@ -34,133 +34,86 @@
   let baselinePoliticas = "";
   let baselineIdentidade = "";
   let hydrating = false;
-  /** @type {{nome: string, prefixos: string[]}[]} */
-  let regioesState = [];
   let ownerEhBase = false;
 
   function digitsOnly(v) {
     return String(v || "").replace(/\D/g, "");
   }
 
-  function normalizePrefixo(v) {
-    return digitsOnly(v);
+  function grupoTitulo(grupo) {
+    return grupo === "grande_sp" ? "Grande São Paulo" : "Cidade de São Paulo";
   }
 
-  function getRegioesFromUi() {
-    return regioesState.map((r) => ({
-      nome: String(r.nome || "").trim(),
-      prefixos: (r.prefixos || []).map(normalizePrefixo).filter((p) => p.length >= 2),
-    }));
-  }
-
-  function syncHiddenPrefixos() {
-    const all = [];
-    getRegioesFromUi().forEach((r) => {
-      r.prefixos.forEach((p) => {
-        if (!all.includes(p)) all.push(p);
+  function prefixosCobertura(cob) {
+    const out = [];
+    const src = cob || {};
+    (src.regioes || []).forEach((reg) => {
+      (reg.prefixos || []).forEach((p) => {
+        const n = digitsOnly(p);
+        if (n.length >= 2 && !out.includes(n)) out.push(n);
       });
     });
-    const ta = qs("#coberturaPrefixos");
-    if (ta) ta.value = all.join(", ");
-  }
-
-  function renderRegioes() {
-    const list = qs("#regioesList");
-    const empty = qs("#regioesEmpty");
-    if (!list) return;
-    list.innerHTML = "";
-    const items = getRegioesFromUi();
-    if (empty) empty.classList.toggle("d-none", items.length > 0);
-
-    items.forEach((reg, idx) => {
-      const card = document.createElement("div");
-      card.className = "ps-regiao-card";
-      card.setAttribute("data-idx", String(idx));
-
-      const chips = (reg.prefixos || [])
-        .map(
-          (p) =>
-            `<span class="ps-prefix-chip">${escapeHtml(p)}` +
-            `<button type="button" class="btn-rm-prefix" data-idx="${idx}" data-prefix="${escapeHtml(p)}" aria-label="Remover prefixo">&times;</button></span>`
-        )
-        .join("");
-
-      card.innerHTML =
-        `<div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">` +
-        `<div class="flex-grow-1" style="min-width:180px;max-width:320px;">` +
-        `<label class="form-label small mb-1">Nome da região</label>` +
-        `<input type="text" class="form-control form-control-sm regiao-nome" data-idx="${idx}" value="${escapeAttr(reg.nome)}" maxlength="120" placeholder="Ex.: Zona Sul">` +
-        `</div>` +
-        `<button type="button" class="btn btn-sm btn-soft-danger btn-rm-regiao" data-idx="${idx}">Remover região</button>` +
-        `</div>` +
-        `<div class="ps-regiao-chips mt-2">${chips || '<span class="text-muted small">Nenhum prefixo</span>'}</div>` +
-        `<div class="input-group input-group-sm mt-2" style="max-width:280px;">` +
-        `<input type="text" class="form-control regiao-prefix-input" data-idx="${idx}" inputmode="numeric" placeholder="Prefixo (ex.: 064)" maxlength="8">` +
-        `<button type="button" class="btn btn-soft-primary btn-add-prefix" data-idx="${idx}">Adicionar</button>` +
-        `</div>`;
-      list.appendChild(card);
+    (src.prefixos_sem_regiao || []).forEach((p) => {
+      const n = digitsOnly(p);
+      if (n.length >= 2 && !out.includes(n)) out.push(n);
     });
-    syncHiddenPrefixos();
+    (src.prefixos || []).forEach((p) => {
+      const n = digitsOnly(p);
+      if (n.length >= 2 && !out.includes(n)) out.push(n);
+    });
+    return out;
   }
 
-  function escapeHtml(s) {
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  function escapeAttr(s) {
-    return escapeHtml(s).replace(/'/g, "&#39;");
-  }
-
-  function setRegioesFromApi(cob) {
-    cob = cob || {};
-    if (Array.isArray(cob.regioes) && cob.regioes.length) {
-      regioesState = cob.regioes.map((r) => ({
-        nome: String(r.nome || "").trim() || "Sem região",
-        prefixos: (r.prefixos || []).map(normalizePrefixo).filter((p) => p.length >= 2),
-      }));
-      if (Array.isArray(cob.prefixos_sem_regiao) && cob.prefixos_sem_regiao.length) {
-        regioesState.push({
-          nome: "Sem região",
-          prefixos: cob.prefixos_sem_regiao.map(normalizePrefixo).filter((p) => p.length >= 2),
-        });
-      }
-    } else if (Array.isArray(cob.prefixos) && cob.prefixos.length) {
-      regioesState = [
-        {
-          nome: "Sem região",
-          prefixos: cob.prefixos.map(normalizePrefixo).filter((p) => p.length >= 2),
-        },
-      ];
-    } else if (Array.isArray(cob.prefixos_sem_regiao) && cob.prefixos_sem_regiao.length) {
-      regioesState = [
-        {
-          nome: "Sem região",
-          prefixos: cob.prefixos_sem_regiao.map(normalizePrefixo).filter((p) => p.length >= 2),
-        },
-      ];
-    } else {
-      regioesState = [];
+  function renderResumoCobertura(mapa) {
+    const resumo = qs("#coberturaResumo");
+    const lista = qs("#coberturaResumoLista");
+    if (!resumo) return;
+    if (lista) {
+      lista.innerHTML = "";
+      lista.classList.add("d-none");
     }
-    renderRegioes();
+    const data = mapa || {};
+    const cob = data.cobertura || {};
+    const atuais = prefixosCobertura(cob);
+    if (!atuais.length) {
+      resumo.textContent = "Atende qualquer CEP.";
+      return;
+    }
+    const marcadas = (data.regioes || []).filter((reg) => !!reg.marcado && reg.salvavel !== false);
+    if (!marcadas.length) {
+      const nomes = (cob.regioes || []).map((reg) => String(reg.nome || "").trim()).filter(Boolean);
+      resumo.textContent = nomes.length
+        ? "Cobertura atual: " + nomes.join(", ") + ". Abra a página para atualizar as zonas."
+        : "Há cobertura cadastrada. Abra a página para configurar as zonas.";
+      return;
+    }
+    resumo.textContent = "Zonas atendidas:";
+    if (!lista) return;
+    lista.classList.remove("d-none");
+    let grupoAtual = "";
+    marcadas.forEach((reg) => {
+      const grupo = String(reg.grupo || "capital");
+      if (grupo !== grupoAtual) {
+        grupoAtual = grupo;
+        const cab = document.createElement("li");
+        cab.className = "cobertura-resumo-grupo";
+        cab.textContent = grupoTitulo(grupo);
+        lista.appendChild(cab);
+      }
+      const li = document.createElement("li");
+      li.textContent = String(reg.nome || reg.codigo || "");
+      lista.appendChild(li);
+    });
   }
 
-  function matchCepLocal(cep) {
-    const digits = digitsOnly(cep);
-    if (!digits) return { ok: false, reason: "empty" };
-    const regs = getRegioesFromUi();
-    const allPrefs = [];
-    regs.forEach((r) => (r.prefixos || []).forEach((p) => allPrefs.push({ p, nome: r.nome })));
-    if (!allPrefs.length) return { ok: true, ilimitado: true };
-    for (let i = 0; i < allPrefs.length; i++) {
-      if (digits.startsWith(allPrefs[i].p)) {
-        return { ok: true, regiao: allPrefs[i].nome, prefixo: allPrefs[i].p };
-      }
+  async function carregarResumoCobertura() {
+    try {
+      const data = await http(`${API_URL}/cobertura-mapa`);
+      renderResumoCobertura(data);
+    } catch (err) {
+      const resumo = qs("#coberturaResumo");
+      if (resumo) resumo.textContent = err.message || "Não foi possível carregar a cobertura.";
     }
-    return { ok: false };
   }
 
   function asBoolFlag(value, fallback) {
@@ -213,7 +166,6 @@
       avulsoSaida: !!qs("#defCriarAvulsoSaida")?.checked,
       foto: !!qs("#defAvulsoFoto")?.checked,
       aplicar: !!qs("#aplicarAosMotoboys")?.checked,
-      regioes: getRegioesFromUi(),
       expiracao: qs("#expiracaoDias")?.value || "",
     });
   }
@@ -487,7 +439,6 @@
     if (fotoEl) fotoEl.checked = fotoFromApi;
     qs("#aplicarAosMotoboys").checked = false;
     const cob = data?.cobertura || {};
-    setRegioesFromApi(cob);
     if (qs("#expiracaoDias")) qs("#expiracaoDias").value = cob.expiracao_dias || 30;
     // Caller deve manter hydrating=true aqui para syncUiDeps não zerar a foto.
     syncUiDeps();
@@ -581,7 +532,7 @@
       fillForm(data);
       const ident = await http(API_IDENT);
       await fillIdentidade(ident);
-      if (trabalhaSellers) await carregarMapaCobertura();
+      if (trabalhaSellers) await carregarResumoCobertura();
     } finally {
       hydrating = false;
       markClean();
@@ -648,19 +599,9 @@
         avulso_exige_foto: !!qs("#defAvulsoFoto").checked,
       },
       aplicar_padroes_aos_motoboys: aplicar,
-      cobertura: ownerEhBase
-        ? {
-            regioes: getRegioesFromUi()
-              .map((r) => ({
-                nome: r.nome || (r.prefixos.length ? "Sem região" : ""),
-                prefixos: r.prefixos,
-              }))
-              .filter((r) => !!r.nome),
-            expiracao_dias: Number(qs("#expiracaoDias")?.value || 30),
-          }
-        : {
-            expiracao_dias: Number(qs("#expiracaoDias")?.value || 30),
-          },
+      cobertura: {
+        expiracao_dias: Number(qs("#expiracaoDias")?.value || 30),
+      },
     };
 
     hydrating = true;
@@ -673,6 +614,7 @@
         throw errPix;
       }
       fillForm(data || {});
+      if (ownerEhBase) await carregarResumoCobertura();
       baselinePoliticas = snapshotPoliticas();
       renderDirty();
       return { data: data || {}, aplicar };
@@ -885,104 +827,6 @@
     });
     qs("#btnRemoverLogo")?.addEventListener("click", () => removeLogo());
 
-    qs("#btnAddRegiao")?.addEventListener("click", () => {
-      regioesState.push({ nome: "", prefixos: [] });
-      renderRegioes();
-      onFormChanged();
-    });
-
-    qs("#regioesList")?.addEventListener("click", (ev) => {
-      const rmReg = ev.target.closest(".btn-rm-regiao");
-      const addPref = ev.target.closest(".btn-add-prefix");
-      const rmPref = ev.target.closest(".btn-rm-prefix");
-      if (rmReg) {
-        const idx = Number(rmReg.getAttribute("data-idx"));
-        regioesState.splice(idx, 1);
-        renderRegioes();
-        onFormChanged();
-        return;
-      }
-      if (addPref) {
-        const idx = Number(addPref.getAttribute("data-idx"));
-        const input = qs(`.regiao-prefix-input[data-idx="${idx}"]`);
-        const raw = normalizePrefixo(input?.value);
-        if (raw.length < 2) {
-          toast("Prefixo deve ter ao menos 2 dígitos.", false);
-          return;
-        }
-        if (!regioesState[idx]) return;
-        if (!regioesState[idx].prefixos.includes(raw)) {
-          regioesState[idx].prefixos.push(raw);
-        }
-        if (input) input.value = "";
-        renderRegioes();
-        onFormChanged();
-        return;
-      }
-      if (rmPref) {
-        const idx = Number(rmPref.getAttribute("data-idx"));
-        const pref = rmPref.getAttribute("data-prefix") || "";
-        if (regioesState[idx]) {
-          regioesState[idx].prefixos = regioesState[idx].prefixos.filter((p) => p !== pref);
-          renderRegioes();
-          onFormChanged();
-        }
-      }
-    });
-
-    qs("#regioesList")?.addEventListener("input", (ev) => {
-      const nomeEl = ev.target.closest(".regiao-nome");
-      if (!nomeEl) return;
-      const idx = Number(nomeEl.getAttribute("data-idx"));
-      if (regioesState[idx]) {
-        regioesState[idx].nome = nomeEl.value;
-        syncHiddenPrefixos();
-        onFormChanged();
-      }
-    });
-
-    qs("#regioesList")?.addEventListener("keydown", (ev) => {
-      if (ev.key !== "Enter") return;
-      const input = ev.target.closest(".regiao-prefix-input");
-      if (!input) return;
-      ev.preventDefault();
-      const idx = input.getAttribute("data-idx");
-      qs(`.btn-add-prefix[data-idx="${idx}"]`)?.click();
-    });
-
-    qs("#cepTesteCobertura")?.addEventListener("input", (ev) => {
-      const d = digitsOnly(ev.target.value).slice(0, 8);
-      ev.target.value = d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d;
-    });
-
-    qs("#btnTestarCep")?.addEventListener("click", () => {
-      const el = qs("#cepTesteResultado");
-      const cep = qs("#cepTesteCobertura")?.value || "";
-      const r = matchCepLocal(cep);
-      if (!el) return;
-      if (r.reason === "empty") {
-        el.textContent = "Informe um CEP para ver se está coberto.";
-        el.className = "small mb-0 mt-2 text-muted";
-        return;
-      }
-      if (r.ilimitado) {
-        el.textContent = "Coberto — sem regiões definidas (atende qualquer CEP).";
-        el.className = "small mb-0 mt-2 text-success";
-        return;
-      }
-      if (r.ok) {
-        el.textContent =
-          "Coberto" +
-          (r.regiao ? ` na região “${r.regiao}”` : "") +
-          (r.prefixo ? ` (prefixo ${r.prefixo})` : "") +
-          ".";
-        el.className = "small mb-0 mt-2 text-success";
-      } else {
-        el.textContent = "Fora da área de atendimento com as regiões atuais.";
-        el.className = "small mb-0 mt-2 text-danger";
-      }
-    });
-
     window.addEventListener("beforeunload", (e) => {
       if (!isDirty()) return;
       e.preventDefault();
@@ -1004,101 +848,6 @@
       },
       true
     );
-    qs("#mapaCoberturaSvg")?.addEventListener("click", async (ev) => {
-      const alvo = ev.target.closest(".mapa-regiao");
-      if (!alvo) return;
-      const codigo = alvo.getAttribute("data-codigo");
-      if (!codigo) return;
-      const marcado = alvo.classList.contains("is-on");
-      const msg = qs("#mapaCoberturaMsg");
-      const estavaSujo = isDirty();
-      try {
-        let data;
-        if (marcado) {
-          const extras = (alvo.getAttribute("data-manuais") || "").trim();
-          let confirmar = false;
-          if (extras) {
-            confirmar = window.confirm(
-              "Esta região tem prefixo cadastrado à mão. OK remove também esses prefixos. Cancelar retira só os prefixos do mapa."
-            );
-          }
-          data = await http(`${API_URL}/cobertura-mapa/desmarcar`, {
-            method: "POST",
-            body: JSON.stringify({ codigo, confirmar_manuais: confirmar }),
-          });
-        } else {
-          data = await http(`${API_URL}/cobertura-mapa/marcar`, {
-            method: "POST",
-            body: JSON.stringify({ codigo }),
-          });
-        }
-        if (data?.cobertura) setRegioesFromApi(data.cobertura);
-        renderMapaCobertura(data?.regioes || []);
-        if (msg) {
-          const mantidos = data?.prefixos_manuais_mantidos || [];
-          msg.textContent = mantidos.length
-            ? `Prefixos manuais mantidos: ${mantidos.join(", ")}.`
-            : "Cobertura atualizada pelo mapa.";
-        }
-        if (!estavaSujo) markClean();
-        else renderDirty();
-      } catch (err) {
-        toast(err.message || "Não foi possível atualizar o mapa.", false);
-      }
-    });
-
     load().catch((e) => toast(e.message || "Falha ao carregar.", false));
   });
-
-  let mapaRegioes = [];
-
-  function renderMapaCobertura(regioes) {
-    mapaRegioes = Array.isArray(regioes) ? regioes : [];
-    const svg = qs("#mapaCoberturaSvg");
-    if (!svg) return;
-    svg.innerHTML = "";
-    mapaRegioes.forEach((reg) => {
-      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-      rect.setAttribute("x", String(reg.svg_x || 0));
-      rect.setAttribute("y", String(reg.svg_y || 0));
-      rect.setAttribute("width", String(reg.svg_w || 40));
-      rect.setAttribute("height", String(reg.svg_h || 28));
-      rect.setAttribute("rx", "4");
-      rect.setAttribute("class", "mapa-regiao " + (reg.marcado ? "is-on" : "is-off"));
-      rect.setAttribute("data-codigo", reg.codigo || "");
-      const nomeReg = String(reg.nome || "");
-      const cat = new Set((reg.prefixos || []).map((p) => String(p)));
-      const atual = (regioesState || []).find((r) => String(r.nome || "") === nomeReg);
-      const extras = ((atual && atual.prefixos) || []).filter((p) => p && !cat.has(p));
-      if (extras.length) rect.setAttribute("data-manuais", extras.join(","));
-      rect.setAttribute("tabindex", "0");
-      rect.setAttribute("role", "button");
-      rect.setAttribute("aria-pressed", reg.marcado ? "true" : "false");
-      rect.setAttribute("aria-label", `${reg.nome}${reg.marcado ? ", atendida" : ", fora da cobertura"}`);
-      const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
-      title.textContent = `${reg.nome} (${(reg.prefixos || []).join(", ")})`;
-      rect.appendChild(title);
-      const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      label.setAttribute("class", "mapa-label");
-      label.setAttribute("x", String((reg.svg_x || 0) + 4));
-      label.setAttribute("y", String((reg.svg_y || 0) + 16));
-      label.textContent = String(reg.nome || "").slice(0, 16);
-      g.appendChild(rect);
-      g.appendChild(label);
-      svg.appendChild(g);
-    });
-  }
-
-  async function carregarMapaCobertura() {
-    try {
-      const data = await http(`${API_URL}/cobertura-mapa`);
-      renderMapaCobertura(data?.regioes || []);
-      const msg = qs("#mapaCoberturaMsg");
-      if (msg) msg.textContent = "";
-    } catch (err) {
-      const msg = qs("#mapaCoberturaMsg");
-      if (msg) msg.textContent = err.message || "Mapa indisponível.";
-    }
-  }
 })();

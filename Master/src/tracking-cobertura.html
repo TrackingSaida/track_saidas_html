@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="pt-br" data-layout="vertical" data-topbar="dark" data-sidebar="dark" data-sidebar-size="lg">
+  <head>
+    @@include("partials/title-meta.html", {"title": "Área de cobertura"})
+    @@include("partials/head-css.html")
+    <link href="assets/css/portal-shell.css?v=1" rel="stylesheet">
+    <style>
+      .cobertura-page { padding-bottom: 96px; }
+      .cobertura-save-dock {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1030;
+        background: var(--vz-secondary-bg, #fff);
+        border-top: 1px solid var(--vz-border-color, #e9ebec);
+      }
+      .cobertura-save-dock.is-dirty {
+        background: var(--vz-warning-bg-subtle, #fff8e5);
+        border-top-color: var(--vz-warning-border-subtle, #f7b84b);
+      }
+      .cobertura-save-dock-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding: 12px 24px;
+      }
+      #mapaCoberturaLista { display: grid; gap: 0.75rem; max-width: 720px; }
+      .mapa-grupo-titulo { font-weight: 700; margin: 0.35rem 0; }
+      .mapa-zona { border: 1px solid var(--vz-border-color, #e9ebec); border-radius: 0.5rem; padding: 0.5rem 0.7rem; }
+      .mapa-zona details { margin: 0.2rem 0 0 1.5rem; }
+      .mapa-zona summary { cursor: pointer; }
+      .mapa-zona ul { margin: 0.3rem 0 0.1rem 1rem; padding: 0; }
+      .ps-prefix-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        background: #eef4ff;
+        color: #1a4f8c;
+        font-size: 0.82rem;
+        font-weight: 600;
+      }
+      .ps-prefix-chip .btn-rm-prefix {
+        border: 0;
+        background: transparent;
+        color: inherit;
+        line-height: 1;
+        padding: 0 0 0 0.15rem;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="layout-wrapper">
+      @@include("partials/menu.html")
+
+      <div class="main-content">
+        <div class="page-content">
+          <div class="container-fluid">
+            @@include("partials/page-title.html", {"pagetitle": "Configuração", "title": "Área de cobertura", "withSubtitle": false, "ownerTerm": ""})
+
+            <div class="cobertura-page">
+              <p class="mb-3">
+                <a href="tracking-politicas-gerais.html" id="btnVoltarPoliticas">Voltar para Políticas gerais</a>
+              </p>
+
+              <div class="card mb-3">
+                <div class="card-header fw-semibold">Zonas de São Paulo e Grande São Paulo</div>
+                <div class="card-body">
+                  <p class="text-muted small">Marque as zonas que esta operação atende. Abra Ver bairros para conferir a área. Sem zona e sem prefixo, a operação atende qualquer CEP.</p>
+                  <div id="mapaCoberturaLista"></div>
+                  <p id="mapaCoberturaMsg" class="small text-muted mb-0 mt-2"></p>
+                </div>
+              </div>
+
+              <div class="card mb-3">
+                <div class="card-header fw-semibold">Prefixos de fallback</div>
+                <div class="card-body">
+                  <p class="text-muted small">Use só para CEP fora da lista de zonas. Prefixo que já entra numa zona marcada precisa ser removido antes de salvar. Prefixo antigo mais amplo, como 06, permanece até a lista cobrir a faixa inteira.</p>
+                  <div id="prefixosManuaisEmpty" class="alert alert-info py-2">Nenhum prefixo manual.</div>
+                  <div id="prefixosManuaisLista" class="d-flex flex-wrap gap-2 mb-3"></div>
+                  <div class="input-group" style="max-width: 280px;">
+                    <input type="text" class="form-control" id="prefixoManualInput" inputmode="numeric" maxlength="8" placeholder="Prefixo (ex.: 064)" disabled>
+                    <button type="button" class="btn btn-soft-primary" id="btnAddPrefixoManual" disabled>Adicionar</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="card mb-3">
+                <div class="card-header fw-semibold">Testar CEP</div>
+                <div class="card-body">
+                  <div class="input-group" style="max-width: 280px;">
+                    <input type="text" class="form-control" id="cepTesteCobertura" inputmode="numeric" maxlength="9" placeholder="00000-000">
+                    <button type="button" class="btn btn-soft-secondary" id="btnTestarCep">Verificar</button>
+                  </div>
+                  <p id="cepTesteResultado" class="small mb-0 mt-2 text-muted">Informe um CEP para ver se está coberto.</p>
+                </div>
+              </div>
+            </div>
+
+            <div id="coberturaSaveDock" class="cobertura-save-dock" role="status">
+              <div class="cobertura-save-dock-inner">
+                <p id="coberturaDirtyMsg" class="mb-0 text-muted">Nenhuma alteração para salvar.</p>
+                <div class="d-flex gap-2 flex-wrap">
+                  <a class="btn btn-soft-secondary" href="tracking-politicas-gerais.html" id="btnVoltarDock">Voltar</a>
+                  <button type="button" class="btn btn-primary" id="btnSalvarCobertura" disabled>Salvar cobertura</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        @@include("partials/footer.html")
+      </div>
+    </div>
+
+    @@include("partials/customizer.html")
+    @@include("partials/vendor-scripts.html")
+    <script src="assets/js/pages/tracking-cobertura.init.js?v=2"></script>
+  </body>
+</html>

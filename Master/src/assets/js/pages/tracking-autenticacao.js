@@ -1,7 +1,7 @@
 /**
  * Página Autenticação — conectar contas (ML Int / Shopee), vincular a conta ao seller cadastrado e sincronizar.
- * ML: /api/ml-int/connect?state=sub_base, /api/ml-int/sellers, PATCH /api/ml-int/sellers/{id}/vinculo, POST /api/ml-int/sync-envios.
- * Shopee: /api/shopee/auth-url?redirect=1, /api/shopee/sellers, PATCH /api/shopee/sellers/{shop_id}/vinculo, POST /api/shopee/sync-envios.
+ * ML: /api/ml-int/connect?state=sub_base, /api/ml-int/sellers, PATCH /api/ml-int/sellers/{id}/vinculo, DELETE /api/ml-int/sellers/{id}, POST /api/ml-int/sync-envios.
+ * Shopee: /api/shopee/auth-url?redirect=1, /api/shopee/sellers, PATCH /api/shopee/sellers/{shop_id}/vinculo, DELETE /api/shopee/sellers/{shop_id}, POST /api/shopee/sync-envios.
  * Cada seller cadastrado aceita uma única conta por plataforma; o backend responde 409 (code seller_ja_vinculado) se já houver outra.
  * Ao voltar da autenticação (query ml=ok / shopee=ok), atualiza a lista e mostra feedback.
  * Acesso: role 0 (root) sempre; role 1 (admin) só quando tipo_owner === "base".
@@ -107,6 +107,8 @@ function initPage() {
     lista.addEventListener("click", (ev) => {
         const btnSync = ev.target.closest("button[data-sync]");
         if (btnSync) return sincronizarSeller(btnSync);
+        const btnRemover = ev.target.closest("button[data-remover]");
+        if (btnRemover) return removerAutenticacao(btnRemover);
         const btnReauth = ev.target.closest("button[data-reautorizar]");
         if (btnReauth) return irParaGerarLink(btnReauth.getAttribute("data-reautorizar"));
     });
@@ -372,9 +374,14 @@ function acoesHtml(row) {
     const titulo = row.status !== "conectado"
         ? "A conta precisa ser autorizada novamente"
         : `Importar agora os pedidos ${plat.tipoPedido} pendentes de coleta`;
-    return `<button type="button" class="btn btn-soft-primary btn-sm text-nowrap" data-sync="${escapeHtml(chaveConta(row))}" title="${escapeHtml(titulo)}"${podeSync ? "" : " disabled"}>
-        <i class="ri-download-cloud-2-line align-bottom me-1"></i> Sincronizar agora
-    </button>`;
+    return `<div class="d-flex flex-wrap justify-content-lg-end gap-2">
+        <button type="button" class="btn btn-soft-primary btn-sm text-nowrap" data-sync="${escapeHtml(chaveConta(row))}" title="${escapeHtml(titulo)}"${podeSync ? "" : " disabled"}>
+            <i class="ri-download-cloud-2-line align-bottom me-1"></i> Sincronizar agora
+        </button>
+        <button type="button" class="btn btn-soft-danger btn-sm text-nowrap" data-remover="${escapeHtml(chaveConta(row))}">
+            Remover autenticação
+        </button>
+    </div>`;
 }
 
 function limparFiltros() {
@@ -527,6 +534,49 @@ async function salvarVinculo(sel, conta, valor, anterior) {
         sel.value = anterior;
         sel.disabled = false;
         notificar("error", "Erro", "Falha de conexão ao salvar o vínculo.");
+    }
+}
+
+async function confirmarRemocao(nick, plataforma) {
+    const texto = `A operação deixa de importar os pedidos de ${nick} ${plataforma}. O cadastro do seller e os pedidos já importados permanecem.`;
+    if (typeof Swal === "undefined") return confirm(texto);
+    const r = await Swal.fire({
+        icon: "warning",
+        title: "Remover autenticação?",
+        text: texto,
+        showCancelButton: true,
+        confirmButtonText: "Remover autenticação",
+        cancelButtonText: "Cancelar",
+        customClass: { confirmButton: "btn btn-danger me-2", cancelButton: "btn btn-light" },
+        buttonsStyling: false,
+    });
+    return r.isConfirmed;
+}
+
+async function removerAutenticacao(btn) {
+    const conta = contaPorChave(btn.getAttribute("data-remover"));
+    if (!conta) return;
+    const plat = PLATAFORMA[conta.platform];
+    if (!plat) return;
+    const nick = nickDaConta(conta);
+    const naPlataforma = `${plat.artigo} ${plat.nome}`;
+    if (!(await confirmarRemocao(nick, naPlataforma))) return;
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = "Removendo...";
+    try {
+        const res = await fetch(`${API_BASE}/${plat.rota}/sellers/${encodeURIComponent(idDaConta(conta))}`, {
+            method: "DELETE",
+            credentials: "include",
+        });
+        if (!res.ok) throw new Error(mensagemDoDetalhe(await lerErroDetalhe(res), "Não foi possível remover a autenticação."));
+        notificar("success", "Autenticação removida", "A operação deixou de importar os pedidos desta loja.");
+        loadSellers();
+        loadCoberturaHub();
+    } catch (e) {
+        btn.disabled = false;
+        btn.innerHTML = original;
+        notificar("error", "Erro", e.message || "Não foi possível remover a autenticação.");
     }
 }
 

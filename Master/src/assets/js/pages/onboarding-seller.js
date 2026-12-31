@@ -16,6 +16,8 @@
 
   let infoAtual = null;
   let etapaManual = null;
+  let mapaRegioes = [];
+  let mapaSelecao = {};
 
   function usoToken() {
     try {
@@ -87,9 +89,6 @@
     qs("#obBairro").value = dados.bairro || "";
     qs("#obCidade").value = dados.cidade || "";
     qs("#obEstado").value = dados.estado || "";
-    if (qs("#obCoberturaCep") && dados.cep && !qs("#obCoberturaCep").value) {
-      qs("#obCoberturaCep").value = dados.cep;
-    }
   }
 
   function marcarPassos(p, lojaOk, info) {
@@ -113,25 +112,143 @@
 
   function textoCobertura(cob) {
     if (!cob || cob.ilimitada) {
-      return "Esta operação ainda não tem área de CEP cadastrada. Se quiser, informe o CEP da loja. Esse passo é opcional.";
+      return "Esta operação ainda não tem área cadastrada. Marque as zonas que a loja atende, ou pule esta etapa.";
     }
     return "Confirme a área de cobertura desta operação antes de autenticar a loja.";
+  }
+
+  function regioesMarcadas() {
+    return Object.keys(mapaSelecao).filter((codigo) => mapaSelecao[codigo]);
+  }
+
+  function grupoTitulo(grupo) {
+    return grupo === "grande_sp" ? "Grande São Paulo" : "Cidade de São Paulo";
+  }
+
+  function anexarBairros(pai, bairros) {
+    const nomes = (bairros || []).map((b) => String(b || "").trim()).filter(Boolean);
+    if (!nomes.length) return;
+    const det = document.createElement("details");
+    const sum = document.createElement("summary");
+    sum.textContent = "Ver bairros";
+    const ul = document.createElement("ul");
+    nomes.forEach((nome) => {
+      const li = document.createElement("li");
+      li.textContent = nome;
+      ul.appendChild(li);
+    });
+    det.appendChild(sum);
+    det.appendChild(ul);
+    pai.appendChild(det);
+  }
+
+  function renderMapaCobertura(regioes) {
+    mapaRegioes = Array.isArray(regioes) ? regioes : [];
+    const lista = qs("#obMapaRegioesLista");
+    if (!lista) return;
+    lista.innerHTML = "";
+    let grupoAtual = "";
+    mapaRegioes.forEach((reg) => {
+      const codigo = String(reg.codigo || "");
+      if (!codigo) return;
+      const grupo = String(reg.grupo || "capital");
+      if (grupo !== grupoAtual) {
+        grupoAtual = grupo;
+        const titulo = document.createElement("p");
+        titulo.className = "ob-grupo-titulo";
+        titulo.textContent = grupoTitulo(grupo);
+        lista.appendChild(titulo);
+      }
+      if (mapaSelecao[codigo] == null) mapaSelecao[codigo] = !!reg.marcado;
+      const salvavel = reg.salvavel !== false;
+      const marcado = salvavel && !!mapaSelecao[codigo];
+      const wrap = document.createElement("div");
+      wrap.className = "ob-zona" + (salvavel ? "" : " ob-zona-off");
+      const check = document.createElement("div");
+      check.className = "form-check";
+      const input = document.createElement("input");
+      input.className = "form-check-input";
+      input.type = "checkbox";
+      input.id = "obRegiao-" + codigo;
+      input.checked = marcado;
+      input.disabled = !salvavel;
+      input.setAttribute("data-codigo", codigo);
+      const lab = document.createElement("label");
+      lab.className = "form-check-label";
+      lab.htmlFor = input.id;
+      lab.textContent = salvavel ? (reg.nome || codigo) : ((reg.nome || codigo) + " — use as zonas específicas");
+      check.appendChild(input);
+      check.appendChild(lab);
+      wrap.appendChild(check);
+      anexarBairros(wrap, reg.bairros);
+      lista.appendChild(wrap);
+    });
+  }
+
+  function alternarRegiao(codigo) {
+    const chave = String(codigo || "").trim();
+    if (!chave) return;
+    mapaSelecao[chave] = !mapaSelecao[chave];
+    renderMapaCobertura(mapaRegioes);
   }
 
   function preencherCobertura(cob) {
     qs("#obCoberturaTexto").textContent = textoCobertura(cob);
     const lista = qs("#obCoberturaLista");
     lista.innerHTML = "";
-    (cob && cob.prefixos ? cob.prefixos : []).forEach((p) => {
-      const li = document.createElement("li");
-      li.textContent = "CEP " + p;
-      lista.appendChild(li);
-    });
+    const regioesOrigem = (cob && cob.regioes) || [];
+    const soltos = (cob && cob.prefixos_sem_regiao) || [];
+    if (regioesOrigem.length) {
+      const ordemGrupo = { capital: 0, grande_sp: 1 };
+      const regioes = regioesOrigem.slice().sort((a, b) => {
+        const ga = ordemGrupo[String((a && a.grupo) || "")] ?? 2;
+        const gb = ordemGrupo[String((b && b.grupo) || "")] ?? 2;
+        return ga - gb;
+      });
+      let grupoAtual = "";
+      regioes.forEach((reg) => {
+        const nome = String((reg && reg.nome) || "").trim();
+        if (!nome) return;
+        const grupo = String((reg && reg.grupo) || "");
+        if (grupo && grupo !== grupoAtual) {
+          grupoAtual = grupo;
+          const cab = document.createElement("li");
+          cab.textContent = grupoTitulo(grupo);
+          lista.appendChild(cab);
+        }
+        const li = document.createElement("li");
+        li.textContent = nome;
+        lista.appendChild(li);
+        const bairros = (reg && reg.bairros) || [];
+        if (bairros.length) {
+          const item = document.createElement("li");
+          anexarBairros(item, bairros);
+          lista.appendChild(item);
+        }
+      });
+      soltos.forEach((p) => {
+        const li = document.createElement("li");
+        li.textContent = "CEP " + p;
+        lista.appendChild(li);
+      });
+    } else if (cob && !cob.ilimitada) {
+      (cob.prefixos || []).forEach((p) => {
+        const li = document.createElement("li");
+        li.textContent = "CEP " + p;
+        lista.appendChild(li);
+      });
+    }
     const ilimitada = !cob || !!cob.ilimitada;
-    qs("#obCoberturaCepWrap")?.classList.toggle("d-none", !ilimitada);
+    qs("#obCoberturaMapaWrap")?.classList.toggle("d-none", !ilimitada);
     qs("#btnPularCobertura")?.classList.toggle("d-none", !ilimitada);
     const btn = qs("#btnCobertura");
     if (btn) btn.textContent = ilimitada ? "Continuar" : "Confirmar cobertura";
+    if (ilimitada) {
+      renderMapaCobertura((cob && cob.mapa && cob.mapa.regioes) || []);
+    } else {
+      mapaSelecao = {};
+      mapaRegioes = [];
+    }
   }
 
   function etapaAutomatica(info) {
@@ -282,9 +399,10 @@
 
   async function enviarCobertura(pular) {
     msg("");
-    const cep = digits(qs("#obCoberturaCep")?.value || "");
-    if (!pular && cep && cep.length !== 8) {
-      msg("Informe um CEP com 8 números.", "danger");
+    const cob = (infoAtual && infoAtual.cobertura) || {};
+    const regioes = regioesMarcadas();
+    if (!pular && cob.ilimitada && !regioes.length) {
+      msg("Marque as áreas que a loja atende, ou pule esta etapa.", "danger");
       return;
     }
     try {
@@ -293,17 +411,25 @@
         body: JSON.stringify({
           uso_token: usoToken() || null,
           pular: !!pular,
-          cep: pular ? null : cep || null,
+          regioes: pular || !cob.ilimitada ? null : regioes,
         }),
       });
       if (salvo.uso_token) guardarUso(salvo.uso_token);
       etapaManual = null;
+      mapaSelecao = {};
       await carregar();
     } catch (err) {
       msg(err.message, "danger");
     }
   }
 
+  qs("#obMapaRegioesLista")?.addEventListener("change", (ev) => {
+    const alvo = ev.target;
+    if (!alvo || alvo.getAttribute("data-codigo") == null || alvo.disabled) return;
+    const codigo = alvo.getAttribute("data-codigo");
+    mapaSelecao[codigo] = !!alvo.checked;
+    renderMapaCobertura(mapaRegioes);
+  });
   qs("#btnCobertura")?.addEventListener("click", () => enviarCobertura(false));
   qs("#btnPularCobertura")?.addEventListener("click", () => enviarCobertura(true));
   qs("#btnVoltarCobertura")?.addEventListener("click", () => voltarPara("aceite"));

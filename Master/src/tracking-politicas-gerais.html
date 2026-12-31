@@ -29,72 +29,8 @@
       .politicas-page {
         padding-bottom: 96px;
       }
-      .ps-regiao-card {
-        border: 1px solid var(--vz-border-color, #e9ebec);
-        border-radius: 0.5rem;
-        padding: 0.85rem 1rem;
-        margin-bottom: 0.75rem;
-        background: #fff;
-      }
-      .ps-regiao-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.4rem;
-      }
-      .ps-prefix-chip {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.25rem;
-        padding: 0.2rem 0.55rem;
-        border-radius: 999px;
-        background: #eef4ff;
-        color: #1a4f8c;
-        font-size: 0.82rem;
-        font-weight: 600;
-      }
-      .ps-prefix-chip .btn-rm-prefix {
-        border: 0;
-        background: transparent;
-        color: inherit;
-        line-height: 1;
-        padding: 0 0 0 0.15rem;
-        cursor: pointer;
-      }
-      #mapaCoberturaSvg {
-        width: 100%;
-        max-width: 640px;
-        height: auto;
-        background: #f4f7fb;
-        border: 1px solid var(--vz-border-color, #e9ebec);
-        border-radius: 0.5rem;
-      }
-      #mapaCoberturaSvg .mapa-regiao {
-        cursor: pointer;
-        stroke: #8aa0b8;
-        stroke-width: 1;
-      }
-      #mapaCoberturaSvg .mapa-regiao.is-on {
-        fill: #0ab39c;
-        stroke: #087f6d;
-      }
-      #mapaCoberturaSvg .mapa-regiao.is-off {
-        fill: #d9e2ec;
-      }
-      #mapaCoberturaSvg .mapa-label {
-        font-size: 8px;
-        fill: #1a2b3c;
-        pointer-events: none;
-      }
-      .mapa-legenda {
-        display: inline-block;
-        width: 12px;
-        height: 12px;
-        border-radius: 2px;
-        margin-right: 4px;
-        vertical-align: -1px;
-      }
-      .mapa-legenda-off { background: #d9e2ec; border: 1px solid #8aa0b8; }
-      .mapa-legenda-on { background: #0ab39c; }
+      #coberturaResumoLista { margin: 0.35rem 0 0.75rem 1.1rem; padding: 0; }
+      .cobertura-resumo-grupo { font-weight: 700; margin: 0.4rem 0 0.15rem; }
     </style>
   </head>
   <body>
@@ -304,40 +240,10 @@
               <div class="card mb-3 d-none" id="cardCobertura">
                 <div class="card-header fw-semibold">Área de Cobertura</div>
                 <div class="card-body">
-                  <p class="text-muted small">Organize a cobertura em regiões com prefixos de CEP (ex.: 064, 066). Sem regiões = atende qualquer CEP. O seller do portal é bloqueado fora da lista; a operação só recebe aviso.</p>
-
-                  <div id="mapaCoberturaWrap" class="mb-3">
-                    <p class="fw-medium mb-1">Mapa de São Paulo e Grande São Paulo</p>
-                    <p class="text-muted small mb-2">Clique numa região para incluir os prefixos de 3 dígitos. Clique de novo para retirar. Prefixos cadastrados à mão continuam na lista abaixo.</p>
-                    <div class="d-flex gap-3 small mb-2">
-                      <span><span class="mapa-legenda mapa-legenda-off"></span> Fora da cobertura</span>
-                      <span><span class="mapa-legenda mapa-legenda-on"></span> Atende</span>
-                    </div>
-                    <svg id="mapaCoberturaSvg" viewBox="0 0 470 330" role="img" aria-label="Mapa esquemático de São Paulo e Grande São Paulo"></svg>
-                    <p id="mapaCoberturaMsg" class="small text-muted mb-0 mt-2"></p>
-                  </div>
-
-                  <div id="regioesEmpty" class="alert alert-info py-2 mb-3">
-                    Sem regiões = atende qualquer CEP.
-                  </div>
-
-                  <div id="regioesList" class="mb-3"></div>
-
-                  <button type="button" class="btn btn-soft-primary btn-sm mb-3" id="btnAddRegiao">
-                    <i class="ri-add-line" aria-hidden="true"></i> Adicionar região
-                  </button>
-
-                  <div class="border rounded p-3 mb-3 bg-light" style="max-width: 520px;">
-                    <label class="form-label fw-medium" for="cepTesteCobertura">Testar CEP</label>
-                    <div class="input-group" style="max-width: 280px;">
-                      <input type="text" class="form-control" id="cepTesteCobertura" inputmode="numeric" maxlength="9" placeholder="00000-000">
-                      <button type="button" class="btn btn-soft-secondary" id="btnTestarCep">Verificar</button>
-                    </div>
-                    <p id="cepTesteResultado" class="small mb-0 mt-2 text-muted">Informe um CEP para ver se está coberto.</p>
-                  </div>
-
-                  <!-- legado oculto para compatibilidade de dirty/snapshot se necessário -->
-                  <textarea class="d-none" id="coberturaPrefixos" aria-hidden="true"></textarea>
+                  <p class="text-muted small">O seller do portal é bloqueado fora da lista; a operação só recebe aviso. Sem zona e sem prefixo, a operação atende qualquer CEP.</p>
+                  <p id="coberturaResumo" class="mb-2">Carregando cobertura…</p>
+                  <ul id="coberturaResumoLista" class="d-none"></ul>
+                  <a class="btn btn-soft-primary mb-3" href="tracking-cobertura.html" id="btnConfigurarCobertura">Configurar área de cobertura</a>
 
                   <div class="row g-3" style="max-width: 220px;">
                     <div class="col-12">
@@ -410,6 +316,6 @@
     @@include("partials/vendor-scripts.html")
     <script src="assets/js/pages/logo-crop-modal.js?v=1.0"></script>
     <script src="assets/js/components/pix-chave.js?v=3"></script>
-    <script src="assets/js/pages/tracking-politicas-gerais.init.v2.js?v=3.2"></script>
+    <script src="assets/js/pages/tracking-politicas-gerais.init.v2.js?v=3.6"></script>
   </body>
 </html>

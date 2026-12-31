@@ -150,7 +150,7 @@
     "tracking-autenticacao.html": {
       title: "Autenticação",
       body: "Integrações e tokens de canais.",
-      steps: ["Revise canais conectados.", "Atualize tokens quando expirarem."],
+      steps: ["Revise canais conectados.", "Atualize tokens quando expirarem.", "Remover autenticação interrompe a importação desta operação. O seller e os pedidos antigos permanecem."],
       guia: "tracking-guia-usuario.html",
     },
     "tracking-aniversariantes.html": {
@@ -162,7 +162,13 @@
     "tracking-politicas-gerais.html": {
       title: "Políticas gerais",
       body: "Regras gerais da operação.",
-      steps: ["Revise as políticas ativas.", "Altere somente com alinhamento da operação."],
+      steps: ["Revise as políticas ativas.", "Altere somente com alinhamento da operação.", "A área de cobertura abre numa página própria."],
+      guia: "tracking-guia-usuario.html",
+    },
+    "tracking-cobertura.html": {
+      title: "Área de cobertura",
+      body: "Zonas que esta operação atende em São Paulo e Grande São Paulo.",
+      steps: ["Marque as zonas atendidas.", "Abra Ver bairros para conferir.", "Salve para aplicar. Sem zona e sem prefixo, a operação atende qualquer CEP."],
       guia: "tracking-guia-usuario.html",
     },
     "tracking-campos-obrigatorios-servico.html": {
