@@ -58,17 +58,28 @@
         <div id="obCobertura" class="d-none">
           <p id="obCoberturaTexto">Confirme a área de cobertura desta operação.</p>
           <ul class="small text-muted" id="obCoberturaLista"></ul>
-          <button type="button" class="btn btn-primary" id="btnCobertura">Confirmar cobertura</button>
+          <div class="mb-3 d-none" id="obCoberturaCepWrap">
+            <label class="form-label" for="obCoberturaCep">CEP da loja <span class="text-muted">(opcional)</span></label>
+            <input class="form-control" id="obCoberturaCep" inputmode="numeric" maxlength="9" placeholder="00000-000">
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-soft-secondary" id="btnVoltarCobertura">Voltar</button>
+            <button type="button" class="btn btn-primary" id="btnCobertura">Continuar</button>
+            <button type="button" class="btn btn-soft-secondary d-none" id="btnPularCobertura">Pular</button>
+          </div>
         </div>
 
         <div id="obLoja" class="d-none">
-          <p id="obLojaAviso">Autentique pelo menos uma loja para a operação importar os pedidos. Nome, CNPJ, endereço e preço podem ser preenchidos depois.</p>
+          <p id="obLojaAviso">Autentique pelo menos uma loja para a operação importar os pedidos.</p>
           <div class="d-flex flex-wrap gap-2 mb-3">
             <button type="button" class="btn btn-soft-primary" id="btnAuthMl">Autenticar Mercado Livre</button>
             <button type="button" class="btn btn-soft-primary" id="btnAuthShopee">Autenticar Shopee</button>
           </div>
           <p class="small text-muted" id="obLojaStatus"></p>
-          <button type="button" class="btn btn-primary d-none" id="btnIrDados">Continuar</button>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-soft-secondary" id="btnVoltarLoja">Voltar</button>
+            <button type="button" class="btn btn-primary d-none" id="btnIrDados">Avançar</button>
+          </div>
         </div>
 
         <form id="obFormCadastro" class="row g-3 d-none">
@@ -110,6 +121,7 @@
             <input class="form-control" id="obEstado" maxlength="2">
           </div>
           <div class="col-12 d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-soft-secondary" id="btnVoltarDados">Voltar</button>
             <button type="submit" class="btn btn-primary" id="btnSalvarCadastro">Salvar dados</button>
             <button type="button" class="btn btn-soft-secondary" id="btnPularDados">Pular</button>
           </div>
@@ -126,6 +138,7 @@
             <input type="password" class="form-control" id="obSenha2" minlength="8" maxlength="72">
           </div>
           <div class="d-flex flex-wrap gap-2">
+            <button type="button" class="btn btn-soft-secondary" id="btnVoltarPortal">Voltar</button>
             <button type="submit" class="btn btn-primary" id="btnCriarSenha">Entrar no portal</button>
             <button type="button" class="btn btn-soft-secondary" id="btnPularPortal">Pular</button>
           </div>
@@ -138,6 +151,6 @@
     </div>
   </div>
   <script src="assets/js/pages/portal-common.js?v=8"></script>
-  <script src="assets/js/pages/onboarding-seller.js?v=5"></script>
+  <script src="assets/js/pages/onboarding-seller.js?v=7"></script>
 </body>
 </html>

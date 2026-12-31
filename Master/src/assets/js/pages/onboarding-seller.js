@@ -5,9 +5,17 @@
   const params = new URLSearchParams(window.location.search);
   const token = (params.get("c") || "").trim();
   const erroLink = (params.get("erro") || "").trim();
+  const retornoOauth = {
+    ml: (params.get("ml") || "").trim(),
+    shopee: (params.get("shopee") || "").trim(),
+    ja: (params.get("ja") || "").trim(),
+    motivo: (params.get("motivo") || "").trim(),
+    visto: false,
+  };
   const USO_KEY = "ob-uso:" + token;
-  const DADOS_KEY = "ob-dados:" + token;
-  const PORTAL_KEY = "ob-portal:" + token;
+
+  let infoAtual = null;
+  let etapaManual = null;
 
   function usoToken() {
     try {
@@ -25,33 +33,17 @@
     } catch (_) {}
   }
 
-  function dadosPulados() {
+  function limparUrlPublica() {
     try {
-      return localStorage.getItem(DADOS_KEY) === "1";
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function marcarDadosPulados() {
-    try {
-      localStorage.setItem(DADOS_KEY, "1");
+      const url = new URL(window.location.href);
+      ["u", "ml", "shopee", "ja", "motivo", "erro"].forEach((chave) => url.searchParams.delete(chave));
+      window.history.replaceState({}, "", url.pathname + url.search);
     } catch (_) {}
   }
 
-  function portalPulado() {
-    try {
-      return localStorage.getItem(PORTAL_KEY) === "1";
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function marcarPortalPulado() {
-    try {
-      localStorage.setItem(PORTAL_KEY, "1");
-    } catch (_) {}
-  }
+  const usoUrl = (params.get("u") || "").trim();
+  if (usoUrl) guardarUso(usoUrl);
+  limparUrlPublica();
 
   const qs = (s) => document.querySelector(s);
   const digits = (v) => String(v || "").replace(/\D+/g, "");
@@ -95,6 +87,9 @@
     qs("#obBairro").value = dados.bairro || "";
     qs("#obCidade").value = dados.cidade || "";
     qs("#obEstado").value = dados.estado || "";
+    if (qs("#obCoberturaCep") && dados.cep && !qs("#obCoberturaCep").value) {
+      qs("#obCoberturaCep").value = dados.cep;
+    }
   }
 
   function marcarPassos(p, lojaOk, info) {
@@ -102,8 +97,8 @@
     qs("#stAceite")?.classList.toggle("is-done", !!p.aceite);
     qs("#stCobertura")?.classList.toggle("is-done", !!p.cobertura);
     qs("#stLoja")?.classList.toggle("is-done", !!lojaOk);
-    qs("#stDados")?.classList.toggle("is-done", !!p.cadastro || dadosPulados());
-    qs("#stPortal")?.classList.toggle("is-done", !!p.portal || portalPulado());
+    qs("#stDados")?.classList.toggle("is-done", !!p.cadastro);
+    qs("#stPortal")?.classList.toggle("is-done", !!p.portal);
     qs("#stPortal")?.classList.toggle("d-none", info.portal_disponivel === false);
   }
 
@@ -111,11 +106,14 @@
     ["#obFormAceite", "#obCobertura", "#obLoja", "#obFormCadastro", "#obFormPortal", "#obConcluido"].forEach((sel) => {
       qs(sel)?.classList.add("d-none");
     });
+    ["#stAceite", "#stCobertura", "#stLoja", "#stDados", "#stPortal"].forEach((sel) => {
+      qs(sel)?.classList.remove("is-on");
+    });
   }
 
   function textoCobertura(cob) {
     if (!cob || cob.ilimitada) {
-      return "Esta operação atende qualquer CEP. Confirme para continuar.";
+      return "Esta operação ainda não tem área de CEP cadastrada. Se quiser, informe o CEP da loja. Esse passo é opcional.";
     }
     return "Confirme a área de cobertura desta operação antes de autenticar a loja.";
   }
@@ -129,66 +127,103 @@
       li.textContent = "CEP " + p;
       lista.appendChild(li);
     });
+    const ilimitada = !cob || !!cob.ilimitada;
+    qs("#obCoberturaCepWrap")?.classList.toggle("d-none", !ilimitada);
+    qs("#btnPularCobertura")?.classList.toggle("d-none", !ilimitada);
+    const btn = qs("#btnCobertura");
+    if (btn) btn.textContent = ilimitada ? "Continuar" : "Confirmar cobertura";
+  }
+
+  function etapaAutomatica(info) {
+    const p = info.progresso || {};
+    const lojaOk = !!(p.ml || p.shopee || info.loja_ja_autenticada);
+    if (!p.aceite) return "aceite";
+    if (!p.cobertura) return "cobertura";
+    if (!lojaOk) return "loja";
+    if (!retornoOauth.visto && (retornoOauth.ml === "ok" || retornoOauth.shopee === "ok")) return "loja";
+    if (!p.cadastro) return "dados";
+    if (info.portal_disponivel && !p.portal) return "portal";
+    return "concluido";
+  }
+
+  function mostrarEtapaNome(nome) {
+    esconderEtapas();
+    if (nome === "aceite") {
+      qs("#obFormAceite").classList.remove("d-none");
+      qs("#stAceite")?.classList.add("is-on");
+      return;
+    }
+    if (nome === "cobertura") {
+      qs("#obCobertura").classList.remove("d-none");
+      qs("#stCobertura")?.classList.add("is-on");
+      return;
+    }
+    if (nome === "loja") {
+      qs("#obLoja").classList.remove("d-none");
+      qs("#stLoja")?.classList.add("is-on");
+      return;
+    }
+    if (nome === "dados") {
+      qs("#obFormCadastro").classList.remove("d-none");
+      qs("#stDados")?.classList.add("is-on");
+      return;
+    }
+    if (nome === "portal") {
+      qs("#obFormPortal").classList.remove("d-none");
+      qs("#stPortal")?.classList.add("is-on");
+      return;
+    }
+    qs("#obConcluido")?.classList.remove("d-none");
   }
 
   function mostrarEtapa(info) {
     const p = info.progresso || {};
     const lojaOk = !!(p.ml || p.shopee || info.loja_ja_autenticada);
     marcarPassos(p, lojaOk, info);
-    esconderEtapas();
     preencherCobertura(info.cobertura);
 
-    if (!p.aceite) {
-      qs("#obFormAceite").classList.remove("d-none");
-      qs("#stAceite")?.classList.add("is-on");
-      return;
-    }
-    if (!p.cobertura) {
-      qs("#obCobertura").classList.remove("d-none");
-      qs("#stCobertura")?.classList.add("is-on");
-      return;
-    }
-    if (!lojaOk) {
-      qs("#obLoja").classList.remove("d-none");
-      qs("#stLoja")?.classList.add("is-on");
-    } else if (!p.cadastro && !dadosPulados()) {
-      qs("#obFormCadastro").classList.remove("d-none");
-      qs("#stDados")?.classList.add("is-on");
-    } else if (info.portal_disponivel && !p.portal && !portalPulado()) {
-      qs("#obFormPortal").classList.remove("d-none");
-      qs("#stPortal")?.classList.add("is-on");
-    } else {
-      qs("#obConcluido")?.classList.remove("d-none");
-    }
+    let etapa = etapaManual || etapaAutomatica(info);
+    if (etapa === "dados" && !lojaOk) etapa = "loja";
+    if (etapa === "portal" && !lojaOk) etapa = "loja";
+    if (etapa === "loja" && !p.cobertura) etapa = p.aceite ? "cobertura" : "aceite";
+    if (etapa === "cobertura" && !p.aceite) etapa = "aceite";
+    mostrarEtapaNome(etapa);
+    if (etapa === "aceite" && p.aceite && qs("#obAceite")) qs("#obAceite").checked = true;
 
     const partes = [];
     if (p.ml) partes.push("Mercado Livre autenticado");
     if (p.shopee) partes.push("Shopee autenticada");
     qs("#obLojaStatus").textContent = partes.join(" · ") || "Nenhuma loja autenticada ainda.";
+    qs("#btnIrDados")?.classList.toggle("d-none", !lojaOk);
     if (info.loja_ja_autenticada) {
       qs("#obLojaAviso").textContent =
-        "Sua loja já está autenticada no ROTEVO. Confirme a cobertura desta operação; não é preciso autorizar o marketplace de novo.";
+        "Sua loja já está autenticada no ROTEVO. Avance para continuar; não é preciso autorizar o marketplace de novo.";
+    } else {
+      qs("#obLojaAviso").textContent = "Autentique pelo menos uma loja para a operação importar os pedidos.";
     }
-    if (params.get("ml") === "ok" && params.get("ja") === "1") {
+    if (!retornoOauth.visto && retornoOauth.ml === "ok" && retornoOauth.ja === "1") {
       msg("Sua loja já estava autenticada no ROTEVO. A cobertura desta operação foi confirmada.", "success");
-    } else if (params.get("shopee") === "ok" && params.get("ja") === "1") {
+    } else if (!retornoOauth.visto && retornoOauth.shopee === "ok" && retornoOauth.ja === "1") {
       msg("Sua loja já estava autenticada no ROTEVO. A cobertura desta operação foi confirmada.", "success");
-    } else if (params.get("ml") === "ok") {
+    } else if (!retornoOauth.visto && retornoOauth.ml === "ok") {
       msg("Mercado Livre autenticado.", "success");
-    } else if (params.get("shopee") === "ok") {
+    } else if (!retornoOauth.visto && retornoOauth.shopee === "ok") {
       msg("Shopee autenticada.", "success");
     }
-    if (params.get("motivo") === "cobertura") {
+    if (retornoOauth.motivo === "cobertura") {
       msg("Esta operação cobre a mesma área de outra operação já autenticada para a sua loja.", "danger");
-    } else if (params.get("ml") === "erro") {
+    } else if (retornoOauth.ml === "erro") {
       msg("Não foi possível vincular o Mercado Livre. A conta pode já estar em outro seller desta operação.", "danger");
-    } else if (params.get("shopee") === "erro") {
+    } else if (retornoOauth.shopee === "erro") {
       msg("Não foi possível vincular a Shopee. A loja pode já estar em outro seller desta operação.", "danger");
+    }
+    if (etapa === "loja" && (retornoOauth.ml === "ok" || retornoOauth.shopee === "ok")) {
+      retornoOauth.visto = true;
     }
   }
 
   async function carregar() {
-    if (erroLink || !token) {
+    if (!token) {
       qs("#obResumo").textContent = "Este link não está mais ativo.";
       qs("#obInvalid").classList.remove("d-none");
       return;
@@ -203,16 +238,26 @@
         qs("#obInvalid").classList.remove("d-none");
         return;
       }
+      infoAtual = info;
       qs("#obTitulo").textContent = info.tipo === "seller" ? "Autentique sua loja" : "Cadastre sua loja";
       qs("#obResumo").textContent = (info.nome_owner || "A transportadora") + " convidou você para o ROTEVO.";
       qs("#obFluxo").classList.remove("d-none");
       fillDados(info.dados);
       if (info.seller_nome && !qs("#obNome").value) qs("#obNome").value = info.seller_nome;
       mostrarEtapa(info);
+      if (erroLink) {
+        msg("Não foi possível concluir a autenticação da loja. Tente de novo neste mesmo link.", "danger");
+      }
     } catch (err) {
       qs("#obResumo").textContent = err.message || "Este link não está mais ativo.";
       qs("#obInvalid").classList.remove("d-none");
     }
+  }
+
+  function voltarPara(etapa) {
+    etapaManual = etapa;
+    msg("");
+    if (infoAtual) mostrarEtapa(infoAtual);
   }
 
   qs("#obFormAceite")?.addEventListener("submit", async (ev) => {
@@ -228,25 +273,40 @@
         }),
       });
       if (salvo.uso_token) guardarUso(salvo.uso_token);
+      etapaManual = null;
       await carregar();
     } catch (err) {
       msg(err.message, "danger");
     }
   });
 
-  qs("#btnCobertura")?.addEventListener("click", async () => {
+  async function enviarCobertura(pular) {
     msg("");
+    const cep = digits(qs("#obCoberturaCep")?.value || "");
+    if (!pular && cep && cep.length !== 8) {
+      msg("Informe um CEP com 8 números.", "danger");
+      return;
+    }
     try {
       const salvo = await api("/public/convite-seller/" + encodeURIComponent(token) + "/cobertura", {
         method: "POST",
-        body: JSON.stringify({ uso_token: usoToken() || null }),
+        body: JSON.stringify({
+          uso_token: usoToken() || null,
+          pular: !!pular,
+          cep: pular ? null : cep || null,
+        }),
       });
       if (salvo.uso_token) guardarUso(salvo.uso_token);
+      etapaManual = null;
       await carregar();
     } catch (err) {
       msg(err.message, "danger");
     }
-  });
+  }
+
+  qs("#btnCobertura")?.addEventListener("click", () => enviarCobertura(false));
+  qs("#btnPularCobertura")?.addEventListener("click", () => enviarCobertura(true));
+  qs("#btnVoltarCobertura")?.addEventListener("click", () => voltarPara("aceite"));
 
   qs("#obFormCadastro")?.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -268,17 +328,30 @@
         }),
       });
       if (salvo.uso_token) guardarUso(salvo.uso_token);
-      marcarDadosPulados();
+      etapaManual = null;
       await carregar();
     } catch (err) {
       msg(err.message, "danger");
     }
   });
 
-  qs("#btnPularDados")?.addEventListener("click", () => {
-    marcarDadosPulados();
-    carregar();
+  qs("#btnPularDados")?.addEventListener("click", async () => {
+    msg("");
+    try {
+      const salvo = await api("/public/convite-seller/" + encodeURIComponent(token) + "/cadastro", {
+        method: "POST",
+        body: JSON.stringify({ pular: true, uso_token: usoToken() || null, website: "" }),
+      });
+      if (salvo.uso_token) guardarUso(salvo.uso_token);
+      etapaManual = null;
+      await carregar();
+    } catch (err) {
+      msg(err.message, "danger");
+    }
   });
+  qs("#btnVoltarDados")?.addEventListener("click", () => voltarPara("loja"));
+  qs("#btnVoltarLoja")?.addEventListener("click", () => voltarPara("cobertura"));
+  qs("#btnVoltarPortal")?.addEventListener("click", () => voltarPara("dados"));
 
   async function iniciarOauth(canal) {
     msg("");
@@ -289,6 +362,7 @@
       });
       if (data.ja_autenticada) {
         msg("Sua loja já está autenticada no ROTEVO. Não é preciso autorizar o marketplace de novo.", "success");
+        etapaManual = "loja";
         await carregar();
         return;
       }
@@ -302,14 +376,29 @@
   qs("#btnAuthMl")?.addEventListener("click", () => iniciarOauth("ml"));
   qs("#btnAuthShopee")?.addEventListener("click", () => iniciarOauth("shopee"));
   qs("#btnIrDados")?.addEventListener("click", () => {
-    qs("#obLoja").classList.add("d-none");
-    qs("#obFormCadastro").classList.remove("d-none");
-    qs("#stDados")?.classList.add("is-on");
+    const p = (infoAtual && infoAtual.progresso) || {};
+    const lojaOk = !!(p.ml || p.shopee || (infoAtual && infoAtual.loja_ja_autenticada));
+    if (!lojaOk) {
+      msg("Autentique pelo menos uma loja para continuar.", "danger");
+      return;
+    }
+    etapaManual = "dados";
+    if (infoAtual) mostrarEtapa(infoAtual);
   });
 
-  qs("#btnPularPortal")?.addEventListener("click", () => {
-    marcarPortalPulado();
-    carregar();
+  qs("#btnPularPortal")?.addEventListener("click", async () => {
+    msg("");
+    try {
+      const salvo = await api("/public/convite-seller/" + encodeURIComponent(token) + "/portal", {
+        method: "POST",
+        body: JSON.stringify({ pular: true, uso_token: usoToken() || null }),
+      });
+      if (salvo.uso_token) guardarUso(salvo.uso_token);
+      etapaManual = null;
+      await carregar();
+    } catch (err) {
+      msg(err.message, "danger");
+    }
   });
 
   qs("#obFormPortal")?.addEventListener("submit", async (ev) => {
