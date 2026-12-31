@@ -255,15 +255,17 @@
       var sellerName = params.get("seller_name");
       var erro = params.get("erro");
 
-      var transportadoraNome = null;
-      if (nomeFantasia && nomeFantasia.trim()) {
-        try { transportadoraNome = decodeURIComponent(nomeFantasia.trim()); } catch (e) { transportadoraNome = nomeFantasia.trim(); }
+      function nomeOperacao(valor) {
+        var nome = String(valor || "").trim();
+        if (!nome) return "";
+        try { nome = decodeURIComponent(nome); } catch (e) {}
+        nome = String(nome || "").trim();
+        if (!nome || nome.indexOf("sc1.") === 0) return "";
+        return nome;
       }
-      if (!transportadoraNome && subBase) {
-        try { transportadoraNome = decodeURIComponent(subBase); } catch (e) { transportadoraNome = subBase; }
-      }
-      var sellerNameDecoded = null;
-      if (sellerName) try { sellerNameDecoded = decodeURIComponent(sellerName); } catch (e) { sellerNameDecoded = sellerName; }
+
+      var transportadoraNome = nomeOperacao(nomeFantasia) || nomeOperacao(subBase) || null;
+      var sellerNameDecoded = nomeOperacao(sellerName) || null;
 
       var titleEl = document.getElementById("authTitle");
       var msgEl = document.getElementById("authMsg");
