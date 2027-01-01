@@ -326,6 +326,7 @@
     if (p.shopee) partes.push("Shopee autenticada");
     qs("#obLojaStatus").textContent = partes.join(" · ") || "Nenhuma loja autenticada ainda.";
     qs("#btnIrDados")?.classList.toggle("d-none", !lojaOk);
+    qs("#btnVerificarLoja")?.classList.toggle("d-none", !!lojaOk);
     if (info.loja_ja_autenticada) {
       qs("#obLojaAviso").textContent =
         "Sua loja já está autenticada no ROTEVO. Avance para continuar; não é preciso autorizar o marketplace de novo.";
@@ -357,7 +358,7 @@
     if (!token) {
       qs("#obResumo").textContent = "Este link não está mais ativo.";
       qs("#obInvalid").classList.remove("d-none");
-      return;
+      return false;
     }
     try {
       const uso = usoToken();
@@ -367,7 +368,7 @@
       if (!info.valido) {
         qs("#obResumo").textContent = info.mensagem || "Este link não está mais ativo.";
         qs("#obInvalid").classList.remove("d-none");
-        return;
+        return false;
       }
       const primeiraCarga = !infoAtual;
       infoAtual = info;
@@ -380,13 +381,15 @@
       if (erroLink) {
         msg("Não foi possível concluir a autenticação da loja. Tente de novo neste mesmo link.", "danger");
       }
+      return true;
     } catch (err) {
       if (infoAtual) {
         msg(err.message || "Não foi possível atualizar o status da loja.", "danger");
-        return;
+        return false;
       }
       qs("#obResumo").textContent = err.message || "Este link não está mais ativo.";
       qs("#obInvalid").classList.remove("d-none");
+      return false;
     }
   }
 
@@ -520,6 +523,37 @@
 
   qs("#btnAuthMl")?.addEventListener("click", () => iniciarOauth("ml"));
   qs("#btnAuthShopee")?.addEventListener("click", () => iniciarOauth("shopee"));
+  qs("#btnVerificarLoja")?.addEventListener("click", async () => {
+    const btn = qs("#btnVerificarLoja");
+    if (btn) btn.disabled = true;
+    msg("");
+    try {
+      etapaManual = null;
+      const atualizou = await carregar();
+      if (!atualizou || !infoAtual) return;
+      const p = infoAtual.progresso || {};
+      const lojaOk = !!(p.ml || p.shopee || infoAtual.loja_ja_autenticada);
+      if (!lojaOk) {
+        msg("A autorização ainda não foi concluída. Termine no marketplace e verifique de novo.", "danger");
+        return;
+      }
+      if (p.ml && p.shopee) {
+        msg("Mercado Livre autenticado. Shopee autenticada.", "success");
+      } else if (p.ml) {
+        msg("Mercado Livre autenticado.", "success");
+      } else if (p.shopee) {
+        msg("Shopee autenticada.", "success");
+      } else {
+        msg("Sua loja já estava autenticada.", "success");
+      }
+      etapaManual = "dados";
+      mostrarEtapa(infoAtual);
+    } catch (err) {
+      msg(err.message || "Não foi possível verificar a autenticação.", "danger");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
   qs("#btnIrDados")?.addEventListener("click", () => {
     const p = (infoAtual && infoAtual.progresso) || {};
     const lojaOk = !!(p.ml || p.shopee || (infoAtual && infoAtual.loja_ja_autenticada));
