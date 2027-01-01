@@ -17,7 +17,7 @@
             <div class="card">
               <div class="card-header d-flex align-items-center justify-content-between ent-toolbar">
                 <!-- ESQUERDA -->
-                <div class="d-flex gap-2 ent-actions">
+                <div class="d-flex flex-wrap gap-2 ent-actions">
                   <div class="btn-group">
                     <button type="button" class="btn btn-primary" id="btnAdd">
                       <i class="ri-add-line align-bottom me-1"></i>
@@ -48,6 +48,51 @@
                   <button class="btn btn-soft-danger" id="btnHeaderDel" disabled>
                     <i class="ri-delete-bin-6-line align-bottom me-1"></i> Excluir
                   </button>
+                  <div class="btn-group d-none" id="grupoConviteSeller">
+                    <button type="button" class="btn btn-soft-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                      Convite
+                    </button>
+                    <ul class="dropdown-menu">
+                      <li><h6 class="dropdown-header">Autocadastro</h6></li>
+                      <li><span class="dropdown-item-text small text-muted" id="conviteSellerAutoVazio">Nenhum link ativo.</span></li>
+                      <li class="d-none px-3 py-1" id="conviteSellerAutoAtivo">
+                        <div class="small">Link: <a id="conviteSellerAutoUrl" href="#" target="_blank" rel="noopener"></a></div>
+                        <div class="text-muted small" id="conviteSellerAutoMeta"></div>
+                      </li>
+                      <li><button type="button" class="dropdown-item" id="btnGerarConviteSellerAuto">Gerar link de autocadastro</button></li>
+                      <li><button type="button" class="dropdown-item d-none" id="btnCopiarConviteSellerAuto">Copiar link de autocadastro</button></li>
+                      <li><button type="button" class="dropdown-item d-none" id="btnRevogarConviteSellerAuto">Revogar link de autocadastro</button></li>
+                      <li><hr class="dropdown-divider"></li>
+                      <li><h6 class="dropdown-header">Seller selecionado</h6></li>
+                      <li><span class="dropdown-item-text small text-muted" id="conviteSellerStatus">Selecione um seller para gerar o link.</span></li>
+                      <li class="d-none px-3 py-1" id="conviteSellerLinkWrap">
+                        <div class="small">Link: <a id="conviteSellerUrl" href="#" target="_blank" rel="noopener"></a></div>
+                      </li>
+                      <li><button type="button" class="dropdown-item" id="btnGerarConviteSeller" disabled>Gerar link deste seller</button></li>
+                      <li><button type="button" class="dropdown-item d-none" id="btnCopiarConviteSeller">Copiar link deste seller</button></li>
+                      <li><button type="button" class="dropdown-item d-none" id="btnRevogarConviteSeller">Revogar link deste seller</button></li>
+                      <li><span class="dropdown-item-text small" id="conviteSellerAutoMsg"></span></li>
+                    </ul>
+                  </div>
+                  <div class="btn-group d-none" id="grupoPortalSeller">
+                    <button type="button" class="btn btn-soft-primary dropdown-toggle" id="btnGrupoPortalSeller" data-bs-toggle="dropdown" aria-expanded="false" disabled>
+                      Portal
+                    </button>
+                    <ul class="dropdown-menu">
+                      <li><h6 class="dropdown-header">Acesso ao portal</h6></li>
+                      <li>
+                        <span class="dropdown-item-text small">
+                          Link:
+                          <a id="portal-seller-url" href="portal-login.html" target="_blank" rel="noopener">portal-login.html</a>
+                        </span>
+                      </li>
+                      <li><span class="dropdown-item-text small text-muted" id="portal-seller-status">Selecione um seller.</span></li>
+                      <li><button type="button" class="dropdown-item" id="btnPortalLiberar">Liberar acesso ao portal</button></li>
+                      <li><button type="button" class="dropdown-item d-none" id="btnPortalReset">Resetar senha</button></li>
+                      <li><button type="button" class="dropdown-item d-none" id="btnPortalDesativar">Desativar acesso</button></li>
+                      <li><button type="button" class="dropdown-item" id="btnCopiarLinkPortal">Copiar dados de acesso</button></li>
+                    </ul>
+                  </div>
                 </div>
 
                 <!-- DIREITA -->
@@ -110,26 +155,6 @@
               </div>
             </div>
 
-            <div class="card mt-3 d-none" id="cardConviteSellerAuto">
-              <div class="card-header d-flex align-items-center justify-content-between">
-                <span class="fw-semibold">Convite de autocadastro do seller</span>
-              </div>
-              <div class="card-body">
-                <p class="text-muted small mb-3">Gere um link para o seller se cadastrar, autenticar Mercado Livre ou Shopee e criar a senha do portal.</p>
-                <div id="conviteSellerAutoVazio" class="text-muted">Nenhum link ativo.</div>
-                <div id="conviteSellerAutoAtivo" class="d-none">
-                  <p class="small mb-1">Link: <a id="conviteSellerAutoUrl" href="#" target="_blank" rel="noopener"></a></p>
-                  <p class="text-muted small mb-2" id="conviteSellerAutoMeta"></p>
-                </div>
-                <div class="d-flex flex-wrap gap-2">
-                  <button type="button" class="btn btn-sm btn-primary" id="btnGerarConviteSellerAuto">Gerar link</button>
-                  <button type="button" class="btn btn-sm btn-soft-secondary d-none" id="btnCopiarConviteSellerAuto">Copiar link</button>
-                  <button type="button" class="btn btn-sm btn-soft-danger d-none" id="btnRevogarConviteSellerAuto">Revogar link</button>
-                </div>
-                <div id="conviteSellerAutoMsg" class="small mt-2"></div>
-              </div>
-            </div>
-
             <div class="card mt-3" id="cardSubBasesRotevo">
               <div class="card-header d-flex align-items-center justify-content-between">
                 <span class="fw-semibold">Sub-bases ROTEVO</span>
@@ -189,31 +214,6 @@
                   <div class="col-md-4">
                     <label class="form-label text-primary fw-medium mb-1">Cidade / UF</label>
                     <div id="s-cidade-uf">—</div>
-                  </div>
-                  <div class="col-12 border-top pt-3 mt-1 d-none" id="portal-seller-block">
-                    <h6 class="fw-semibold mb-2">Portal de etiquetas</h6>
-                    <p class="small mb-1">
-                      Link do portal:
-                      <a id="portal-seller-url" href="portal-login.html" target="_blank" rel="noopener">portal-login.html</a>
-                    </p>
-                    <p class="text-muted small mb-2" id="portal-seller-status">Sem acesso ao portal.</p>
-                    <div class="d-flex flex-wrap gap-2">
-                      <button type="button" class="btn btn-soft-primary btn-sm" id="btnPortalLiberar">Liberar acesso ao portal</button>
-                      <button type="button" class="btn btn-soft-secondary btn-sm d-none" id="btnPortalReset">Resetar senha</button>
-                      <button type="button" class="btn btn-soft-danger btn-sm d-none" id="btnPortalDesativar">Desativar acesso</button>
-                      <button type="button" class="btn btn-soft-secondary btn-sm" id="btnCopiarLinkPortal">Copiar dados de acesso</button>
-                    </div>
-                    <div class="border-top pt-3 mt-3">
-                      <h6 class="fw-semibold mb-2">Link de onboarding</h6>
-                      <p class="text-muted small mb-2">Envie este link para o seller confirmar os dados, autenticar a loja e criar a senha do portal.</p>
-                      <p class="small mb-1 d-none" id="conviteSellerLinkWrap">Link: <a id="conviteSellerUrl" href="#" target="_blank" rel="noopener"></a></p>
-                      <p class="text-muted small mb-2" id="conviteSellerStatus">Nenhum link ativo para este seller.</p>
-                      <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="btn btn-soft-primary btn-sm" id="btnGerarConviteSeller">Gerar link</button>
-                        <button type="button" class="btn btn-soft-secondary btn-sm d-none" id="btnCopiarConviteSeller">Copiar link</button>
-                        <button type="button" class="btn btn-soft-danger btn-sm d-none" id="btnRevogarConviteSeller">Revogar link</button>
-                      </div>
-                    </div>
                   </div>
                 </div>
               </div>
@@ -530,7 +530,7 @@
     </script>
 
     <script src="assets/js/components/pix-chave.js?v=3"></script>
-    <script src="assets/js/pages/tracking-base.init.js?v=12"></script>
+    <script src="assets/js/pages/tracking-base.init.js?v=15"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>
