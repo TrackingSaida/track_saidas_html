@@ -1488,84 +1488,6 @@ async function apiDelete(id) {
     });
   });
 
-  const API_SUB_BASE = `${API_URL}/hub/sub-base`;
-  const tbodySub = qs("#tbody-sub-bases");
-  const vazioSub = qs("#subBasesVazio");
-  const wrapSub = qs("#subBasesTabelaWrap");
-  const msgSub = qs("#subBasesMsg");
-
-  function situacaoVinculo(st) {
-    if (st === "ativo") return "Vinculada";
-    if (st === "revogado") return "Revogada";
-    return "Aguardando aceite";
-  }
-
-  async function listarSubBases() {
-    if (!tbodySub) return;
-    try {
-      const res = await fetch(`${API_SUB_BASE}/vinculos`, { credentials: "include" });
-      if (!res.ok) return;
-      const data = await res.json();
-      const itens = data.vinculos || [];
-      if (!itens.length) {
-        vazioSub?.classList.remove("d-none");
-        wrapSub?.classList.add("d-none");
-        tbodySub.innerHTML = "";
-        return;
-      }
-      vazioSub?.classList.add("d-none");
-      wrapSub?.classList.remove("d-none");
-      tbodySub.innerHTML = itens.map((v) => {
-        const cobertura = v.cep_inicio ? `${v.cep_inicio}–${v.cep_fim || v.cep_inicio}` : "Toda a operação";
-        const link = v.token ? new URL(`vinculo-sub-base.html?c=${encodeURIComponent(v.token)}`, window.location.href).href : "";
-        return `<tr>
-          <td>${String(v.nome || "").replace(/</g, "")}</td>
-          <td>${situacaoVinculo(v.status)}</td>
-          <td>${cobertura}</td>
-          <td class="text-end">${link ? `<button type="button" class="btn btn-sm btn-soft-primary" data-copy-link="${link}">Copiar link</button>` : ""}</td>
-        </tr>`;
-      }).join("");
-      tbodySub.querySelectorAll("[data-copy-link]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          try {
-            await navigator.clipboard.writeText(btn.getAttribute("data-copy-link") || "");
-            if (msgSub) msgSub.textContent = "Link copiado.";
-          } catch (_) {
-            if (msgSub) msgSub.textContent = "Não foi possível copiar o link.";
-          }
-        });
-      });
-    } catch (_) {}
-  }
-
-  qs("#btnNovaSubBase")?.addEventListener("click", async () => {
-    const nome = window.prompt("Nome da sub-base coletora:");
-    if (!nome || !nome.trim()) return;
-    const cepInicio = window.prompt("CEP inicial da cobertura (opcional):") || "";
-    const cepFim = window.prompt("CEP final da cobertura (opcional):") || "";
-    try {
-      const res = await fetch(`${API_SUB_BASE}/vinculos`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          nome: nome.trim(),
-          cep_inicio: cepInicio.trim() || null,
-          cep_fim: cepFim.trim() || null,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast(data.detail || data.message || "Não foi possível cadastrar a sub-base.", false);
-        return;
-      }
-      toast("Sub-base cadastrada. Copie o link e envie para a coletora.");
-      await listarSubBases();
-    } catch (_) {
-      toast("Não foi possível cadastrar a sub-base.", false);
-    }
-  });
-
   function linkOnboarding(token) {
     return new URL(`onboarding-seller.html?c=${encodeURIComponent(token)}`, window.location.href).href;
   }
@@ -1717,5 +1639,4 @@ async function apiDelete(id) {
     }
   });
 
-  listarSubBases();
 })();
