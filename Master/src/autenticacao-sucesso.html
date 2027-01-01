@@ -272,7 +272,9 @@
       function nomeOperacao(valor) {
         var nome = String(valor || "").trim();
         if (!nome) return "";
-        if (nome.indexOf("sc1.") === 0) return "";
+        try { nome = decodeURIComponent(nome); } catch (e) {}
+        nome = String(nome || "").trim();
+        if (!nome || nome.indexOf("sc1.") === 0) return "";
         return nome;
       }
 
