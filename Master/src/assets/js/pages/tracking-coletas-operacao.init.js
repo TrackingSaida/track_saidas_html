@@ -186,7 +186,7 @@
   function diaPendente(base, data) {
     return {
       base_id: Number(base.id_base),
-      base: base.base || "",
+      base: base.base || (base.id_base != null ? "#" + base.id_base : ""),
       data_operacao: data,
       status: "pendente",
       modo: null,
@@ -268,7 +268,7 @@
     const grupos = new Map();
     itens.forEach((item) => {
       const id = Number(item.base_id);
-      if (!grupos.has(id)) grupos.set(id, { base_id: id, base: item.base || "", dias: [] });
+      if (!grupos.has(id)) grupos.set(id, { base_id: id, base: item.base || ("#" + id), dias: [] });
       grupos.get(id).dias.push(item);
     });
     return [...grupos.values()]
@@ -609,7 +609,7 @@
       const id = String(Number(item.base_id));
       if (!id || vistas.has(id)) return;
       vistas.add(id);
-      opcoes.push({ id, nome: item.base || "" });
+      opcoes.push({ id, nome: item.base || ("#" + id) });
     });
     opcoes.sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     select.innerHTML = '<option value="">Todas</option>' + opcoes.map((opcao) => `<option value="${opcao.id}">${esc(opcao.nome)}</option>`).join("");
@@ -733,7 +733,7 @@
       avisarForaAgenda();
       return;
     }
-    state.manual = { baseId: Number(item.base_id), data: dia, base: item.base || "" };
+    state.manual = { baseId: Number(item.base_id), data: dia, base: item.base || ("#" + item.base_id) };
     $("man-meta").textContent = `${item.base} · ${fmtDMY(dia)}`;
     $("man-flex").value = "";
     $("man-shopee").value = "";

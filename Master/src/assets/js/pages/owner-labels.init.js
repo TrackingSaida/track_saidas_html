@@ -154,14 +154,41 @@
     },
   };
 
+  function getModo() {
+    var tipoOwner = window.TIPO_OWNER || (window.__USER__ && window.__USER__.tipo_owner) || "subbase";
+    if ((tipoOwner + "").toLowerCase() === "base") return "sellers";
+    var modo = window.CLIENTES_MODO || (window.__USER__ && window.__USER__.clientes_modo) || "bases";
+    modo = (modo + "").toLowerCase();
+    if (modo === "sellers" || modo === "ambos") return modo;
+    return "bases";
+  }
+
   function getTipo() {
-    var t = window.TIPO_OWNER || (window.__USER__ && window.__USER__.tipo_owner) || "subbase";
-    return (t + "").toLowerCase() === "base" ? "base" : "subbase";
+    return getModo() === "sellers" ? "base" : "subbase";
+  }
+
+  function ambosDe(texto) {
+    return String(texto || "")
+      .replace(/Bases/g, "Clientes")
+      .replace(/bases/g, "clientes")
+      .replace(/Base/g, "Cliente")
+      .replace(/base/g, "cliente")
+      .replace(/a Cliente/g, "o Cliente")
+      .replace(/a cliente/g, "o cliente")
+      .replace(/da Cliente/g, "do Cliente")
+      .replace(/da cliente/g, "do cliente")
+      .replace(/uma Cliente/g, "um Cliente")
+      .replace(/uma cliente/g, "um cliente")
+      .replace(/as clientes/g, "os clientes");
   }
 
   function ownerTerm(term, fallback) {
     var labels = LABELS[(term || "").trim().toLowerCase()];
     if (!labels) return fallback != null ? fallback : term;
+    if (getModo() === "ambos") {
+      var ambos = labels.ambos != null ? labels.ambos : ambosDe(labels.subbase);
+      return ambos != null ? ambos : fallback != null ? fallback : term;
+    }
     var text = labels[getTipo()];
     return text != null ? text : fallback != null ? fallback : term;
   }
@@ -170,18 +197,22 @@
     var raw = document.title || "";
     var suffix = " | Tracking Saídas";
     var main = raw.endsWith(suffix) ? raw.slice(0, -suffix.length) : raw;
-    var mapped = TITLE_MAP[getTipo()][main];
+    var mapaTitulo = getModo() === "ambos"
+      ? { Bases: "Clientes", Sellers: "Clientes", "Fechamento de Bases": "Fechamento de Clientes", "Fechamento Seller": "Fechamento Cliente" }
+      : TITLE_MAP[getTipo()];
+    var mapped = mapaTitulo[main];
     if (mapped) document.title = mapped + suffix;
   }
 
   function applyOwnerLabels() {
     var tipo = getTipo();
+    var modo = getModo();
     document.querySelectorAll("[data-owner-term]").forEach(function (el) {
       var term = (el.getAttribute("data-owner-term") || "").trim().toLowerCase();
       if (!term) return;
       var labels = LABELS[term];
       if (!labels) return;
-      var text = labels[tipo];
+      var text = modo === "ambos" ? (labels.ambos != null ? labels.ambos : ambosDe(labels.subbase)) : labels[tipo];
       if (text === undefined) return;
       var attr = (el.getAttribute("data-owner-attr") || "").trim().toLowerCase();
       if (el.tagName === "TITLE") {
@@ -205,6 +236,10 @@
   window.applyOwnerLabels = applyOwnerLabels;
   window.isOwnerTipoBase = function () {
     return getTipo() === "base";
+  };
+  window.trabalhaComSellers = function () {
+    var modo = getModo();
+    return modo === "sellers" || modo === "ambos";
   };
 
   document.addEventListener("DOMContentLoaded", function () {

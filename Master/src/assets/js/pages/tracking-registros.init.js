@@ -623,6 +623,7 @@ function augmentEntregadoresFromRows(rows){
     if (s.indexOf("ausente") !== -1) return "status-warning";
     if (s.indexOf("cancelado") !== -1) return "status-danger";
     if (s.indexOf("aguardando confirmacao saida") !== -1 || s.indexOf("aguardando confirmação de saída") !== -1) return "status-warning";
+    if (s.indexOf("enviado para a base") !== -1 || s.indexOf("enviado para base") !== -1) return "status-info";
     if (s.indexOf("rota") !== -1 || s.indexOf("saiu") !== -1) return "status-info";
     if (s === "aguardando coleta") return "status-warning";
     if (s === "coletado") return "status-collected";
@@ -641,6 +642,15 @@ function augmentEntregadoresFromRows(rows){
     if (lower === "aguardando confirmacao saida" || lower === "aguardando confirmação de saída") return "Aguardando confirmação de saída";
     if (lower === "encerrado sistema" || lower === "encerrado pelo sistema" || lower === "encerrado_sistema" || lower === "encerrado") {
       return "Encerrado";
+    }
+    if (lower === "enviado sub base" || lower === "enviado à sub base" || lower === "enviado a sub base") {
+      return "Enviado à sub-base";
+    }
+    if (lower === "enviado para base" || lower === "enviado para a base") {
+      return "Enviado para a base";
+    }
+    if (lower === "recebido transportadora" || lower === "recebido da transportadora") {
+      return "Recebido da transportadora";
     }
     return s.toUpperCase();
   }
@@ -714,6 +724,8 @@ function augmentEntregadoresFromRows(rows){
     criado_coleta: "Pacote coletado",
     ml_int_sync: "Importado do Mercado Livre",
     shopee_int_sync: "Importado da Shopee",
+    hub_copia_envio: "Dados do pacote recebidos",
+    hub_transferencia_recebida: "Recebido da transportadora",
     cancelado_plataforma: "Cancelado na plataforma: verificar devolução",
     reatribuido: "Entregador reatribuído",
     reatribuicao: "Entregador reatribuído",
@@ -721,6 +733,7 @@ function augmentEntregadoresFromRows(rows){
     assumido: "Entregador reatribuído",
     reatribuido_em_rota: "Entregador reatribuído em rota",
     nova_saida_mesmo_entregador: "Pacote incluído em novo lote de saída",
+    enviado_para_base: "Enviado para a base",
     desatribuido: "Pacote desatribuído",
     removido_sem_inicio: "Removido antes de iniciar rota",
     endereco_atualizado: "Endereço atualizado",
@@ -828,7 +841,7 @@ function augmentEntregadoresFromRows(rows){
       eventoLabel ? ("Evento: " + eventoLabel) : null,
       quando ? ("Data/hora: " + quando) : null,
       recebidoPor ? ("Recebido por: " + recebidoPor) : null,
-      entregador ? ("Motoboy: " + entregador) : null,
+      entregador ? ((saida && saida.repasse_base_id ? "Base: " : "Motoboy: ") + entregador) : null,
       porQuem ? ("Registrado por: " + porQuem) : null,
       obs ? ("Observação: " + obs) : null
     ].filter(Boolean).join("\n");
@@ -2219,6 +2232,9 @@ function setupPagerEvents() {
       var d = saida.detail || {};
       var statusClass = getStatusClass(saida.situacao_label || saida.status);
       var statusText = formatStatusForDisplay(saida.situacao_label || saida.status);
+      var provaColetora = saida.coletora_entrega && saida.coletora_entrega.entregue_com_comprovante
+        ? '<div class="alert alert-info py-2 small mb-3" role="status">A coletora registrou entrega com comprovante. A situação deste pacote permanece a da sua operação.</div>'
+        : "";
       var acaoDetalhe = String(saida.acao_label || "").trim();
       if (!acaoDetalhe) {
         var codigoAcao = String(saida.acao || "").trim().toLowerCase();
@@ -2490,6 +2506,7 @@ function setupPagerEvents() {
             (relativoTxt ? '<span class="small text-muted">' + escapeHtml(relativoTxt) + "</span>" : "") +
           "</div>" +
           acoesHtml +
+          provaColetora +
           tamanhoBlock +
           destinoBlock +
           mlBlock +
@@ -2966,18 +2983,20 @@ function setupPagerEvents() {
       if (s === "entregue") return "Entregue";
       if (s === "ausente") return "Ocorrência";
       if (s.indexOf("encerrado") !== -1) return "Encerrado";
+      if (s === "enviado para a base" || s === "enviado para base") return "Enviado para a base";
       return "Saiu para entrega";
     })();
 
     if (eSta) {
-      // Encerrado não é escolhível; só aparece se for o status atual (exibição).
-      if (uiStatus === "Encerrado") {
-        var hasEnc = Array.from(eSta.options || []).some(function(o){ return o.value === uiStatus; });
-        if (!hasEnc) {
-          var optEnc = document.createElement("option");
-          optEnc.value = "Encerrado";
-          optEnc.textContent = "Encerrado";
-          eSta.insertBefore(optEnc, eSta.firstChild);
+      // Encerrado e Enviado para a base não são escolhíveis no select padrão;
+      // só aparecem se forem o status atual (exibição).
+      if (uiStatus === "Encerrado" || uiStatus === "Enviado para a base") {
+        var hasAtual = Array.from(eSta.options || []).some(function(o){ return o.value === uiStatus; });
+        if (!hasAtual) {
+          var optAtual = document.createElement("option");
+          optAtual.value = uiStatus;
+          optAtual.textContent = uiStatus;
+          eSta.insertBefore(optAtual, eSta.firstChild);
         }
         eSta.value = uiStatus;
       } else {
@@ -3161,6 +3180,8 @@ function setupPagerEvents() {
       if (!id) return notify("ID ausente.", "error");
       if (!isEditChanged()) return notify("Nenhuma alteração para salvar.", "info");
 
+      var row = state.rows.find(function(r){ return String(getRowId(r)) === String(id); }) || {};
+
       if (eSta?.value === "Não Coletado" && eBase && !eBase.value)
         return notify(labelBase("base_obrigatoria_nao_coletado"), "warning");
 
@@ -3182,9 +3203,13 @@ function setupPagerEvents() {
           v === "Entregue"          ? "entregue" :
           v === "Ocorrência" || v === "Ausente" ? "ausente" :
           v === "Encerrado" ? "ENCERRADO_SISTEMA" :
+          v === "Enviado para a base" ? "ENVIADO_PARA_BASE" :
           "saiu"
         );
       }
+
+      if (eSta.value === "Saiu para entrega" && !eMotoboy?.value && (editInitialState?.status || "") === "Enviado para a base")
+        return notify("Selecione o motoboy para reatribuir o pedido.", "warning");
 
       var payload = {
         codigo:     eCod.value,
@@ -3192,6 +3217,11 @@ function setupPagerEvents() {
       };
       if (cohortEntregue && motoboyChanged && !statusChanged) {
         if (eMotoboy?.value) payload.motoboy_id = Number(eMotoboy.value);
+      } else if ((eSta.value === "Enviado para a base") && !eMotoboy?.value) {
+        payload.status = "ENVIADO_PARA_BASE";
+        if (row.repasse_base_id != null && row.repasse_base_id !== "") {
+          payload.repasse_base_id = Number(row.repasse_base_id);
+        }
       } else {
         payload.status = mapStatusToApi(eSta.value);
         // Ao cancelar, não enviar motoboy_id (evita reabertura/reatribuição indevida).
@@ -3367,12 +3397,14 @@ function setupPagerEvents() {
     if (s === "entregue") return "entregue";
     if (s === "ausente") return "ausente";
     if (s.indexOf("encerrado") !== -1) return "encerrado_sistema";
+    if (s === "enviado para a base" || s === "enviado para base") return "enviado_para_base";
     return s;
   }
 
   function getExecutorKeyForBulk(row){
     if (!row) return "none";
     if (row.motoboy_id != null && row.motoboy_id !== "") return "m:" + String(row.motoboy_id);
+    if (row.repasse_base_id != null && row.repasse_base_id !== "") return "b:" + String(row.repasse_base_id);
     if (row.entregador_id != null && row.entregador_id !== "") return "e:" + String(row.entregador_id);
     var ent = String(row.entregador || "").trim().toLowerCase();
     if (ent) return "n:" + ent;
@@ -3520,6 +3552,13 @@ function setupPagerEvents() {
       // Ao cancelar, não enviar motoboy_id (evita bloqueio de ausências / reabertura).
       if (bulkMotoboy?.value && bulkStatus?.value !== "Cancelado") {
         body.motoboy_id = Number(bulkMotoboy.value);
+      }
+      if (
+        bulkCurrentCohortStatus === "enviado_para_base" &&
+        bulkStatus?.value === "Saiu para entrega" &&
+        !bulkMotoboy?.value
+      ) {
+        return notify("Selecione o motoboy para reatribuir os pedidos enviados à base.", "warning");
       }
       if (bulkCurrentCohortStatus === "entregue" && bulkMotoboy?.value && !bulkStatus?.value) {
         delete body.status;

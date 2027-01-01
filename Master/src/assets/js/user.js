@@ -136,6 +136,7 @@
     window.IGNORAR_COLETA = !!user?.ignorar_coleta;
     window.MODO_OPERACAO = user?.modo_operacao || "codigo";
     window.TIPO_OWNER = (user?.tipo_owner || "subbase").toLowerCase();
+    window.CLIENTES_MODO = (user?.clientes_modo || (window.TIPO_OWNER === "base" ? "sellers" : "bases")).toLowerCase();
     window.BLOQUEAR_SAIDA_SEM_COLETA = !!user?.bloquear_saida_sem_coleta;
     try {
       localStorage.setItem(

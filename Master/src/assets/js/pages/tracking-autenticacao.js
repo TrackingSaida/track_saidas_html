@@ -1,7 +1,7 @@
 /**
  * Página Autenticação — conectar contas (ML Int / Shopee), vincular a conta ao seller cadastrado e sincronizar.
- * ML: /api/ml-int/connect?state=sub_base, /api/ml-int/sellers, PATCH /api/ml-int/sellers/{id}/vinculo, POST /api/ml-int/sync-envios.
- * Shopee: /api/shopee/auth-url?redirect=1, /api/shopee/sellers, PATCH /api/shopee/sellers/{shop_id}/vinculo, POST /api/shopee/sync-envios.
+ * ML: /api/ml-int/connect?state=sub_base, /api/ml-int/sellers, PATCH /api/ml-int/sellers/{id}/vinculo, DELETE /api/ml-int/sellers/{id}, POST /api/ml-int/sync-envios.
+ * Shopee: /api/shopee/auth-url?redirect=1, /api/shopee/sellers, PATCH /api/shopee/sellers/{shop_id}/vinculo, DELETE /api/shopee/sellers/{shop_id}, POST /api/shopee/sync-envios.
  * Cada seller cadastrado aceita uma única conta por plataforma; o backend responde 409 (code seller_ja_vinculado) se já houver outra.
  * Ao voltar da autenticação (query ml=ok / shopee=ok), atualiza a lista e mostra feedback.
  * Acesso: role 0 (root) sempre; role 1 (admin) só quando tipo_owner === "base".
@@ -51,14 +51,16 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const role = Number(me.role);
     const tipoOwner = (me.tipo_owner || "").toLowerCase();
+    const modoClientes = String(me.clientes_modo || (tipoOwner === "base" ? "sellers" : "bases")).toLowerCase();
+    const trabalhaSellers = tipoOwner === "base" || modoClientes === "sellers" || modoClientes === "ambos";
 
-    const allowed = role === 0 || (role === 1 && tipoOwner === "base");
+    const allowed = role === 0 || (role === 1 && trabalhaSellers);
     if (!allowed) {
         if (typeof Swal !== "undefined") {
             Swal.fire({
                 icon: "error",
                 title: "Acesso negado",
-                text: "Esta página é restrita a root ou a admin com owner tipo base."
+                text: "Esta página é restrita a root ou a admin de operação que trabalha com sellers."
             }).then(() => { window.location.href = "index.html"; });
         } else {
             window.location.href = "index.html";
@@ -72,6 +74,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 function initPage() {
     loadSellers();
+    loadCoberturaHub();
 
     document.getElementById("btnGerarLink").addEventListener("click", gerarLink);
     document.getElementById("btnCopiarLink").addEventListener("click", copiarLink);
@@ -104,6 +107,8 @@ function initPage() {
     lista.addEventListener("click", (ev) => {
         const btnSync = ev.target.closest("button[data-sync]");
         if (btnSync) return sincronizarSeller(btnSync);
+        const btnRemover = ev.target.closest("button[data-remover]");
+        if (btnRemover) return removerAutenticacao(btnRemover);
         const btnReauth = ev.target.closest("button[data-reautorizar]");
         if (btnReauth) return irParaGerarLink(btnReauth.getAttribute("data-reautorizar"));
     });
@@ -120,6 +125,18 @@ function escapeHtml(text) {
     const div = document.createElement("div");
     div.textContent = text;
     return div.innerHTML;
+}
+
+function textoConflitoCobertura(loja, areas) {
+    const nome = String(loja || "").trim();
+    const area = String(areas || "").trim();
+    if (nome && area) {
+        return `A loja ${nome} já está autenticada em outra operação. Áreas em conflito: ${area}.`;
+    }
+    if (nome) {
+        return `A loja ${nome} já está autenticada em outra operação com cobertura na mesma área.`;
+    }
+    return "Esta operação cobre a mesma área de outra operação já autenticada para a sua loja.";
 }
 
 function notificar(icon, title, text) {
@@ -210,7 +227,8 @@ async function loadSellers() {
 
         const mlIntList = await mlIntRes.json();
         const shopeeList = shopeeRes.ok ? await shopeeRes.json() : [];
-        state.bases = basesRes.ok ? await basesRes.json() : [];
+        const basesAll = basesRes.ok ? await basesRes.json() : [];
+        state.bases = (Array.isArray(basesAll) ? basesAll : []).filter((b) => !b.entrega_pedidos);
 
         state.contas = [
             ...mlIntList.map(x => ({ ...x, platform: "mercado_livre" })),
@@ -354,7 +372,7 @@ function vinculoHtml(row, donos) {
     const idSelect = `vinculo-${escapeHtml(chave.replace(":", "-"))}`;
     const aviso = atual
         ? '<div class="small text-success mt-1"><i class="ri-checkbox-circle-line align-bottom me-1"></i>Pedidos importados com este seller</div>'
-        : '<div class="small text-warning mt-1"><i class="ri-error-warning-line align-bottom me-1"></i>Sem seller — os pedidos desta conta não são importados</div>';
+        : '<div class="small text-muted mt-1">Sem associação. Os pedidos desta conta já podem ser importados.</div>';
     return `
         <label class="form-label small text-muted mb-1" for="${idSelect}">Seller vinculado</label>
         <select class="form-select form-select-sm" id="${idSelect}" data-vinculo="${escapeHtml(chave)}" data-atual="${escapeHtml(atual)}">${options}</select>
@@ -364,13 +382,18 @@ function vinculoHtml(row, donos) {
 function acoesHtml(row) {
     const plat = PLATAFORMA[row.platform];
     if (!plat) return "";
-    const podeSync = row.id_base != null && row.status === "conectado";
-    const titulo = row.id_base == null
-        ? "Vincule um seller para importar os pedidos"
-        : (row.status !== "conectado" ? "A conta precisa ser autorizada novamente" : `Importar agora os pedidos ${plat.tipoPedido} pendentes de coleta`);
-    return `<button type="button" class="btn btn-soft-primary btn-sm text-nowrap" data-sync="${escapeHtml(chaveConta(row))}" title="${escapeHtml(titulo)}"${podeSync ? "" : " disabled"}>
-        <i class="ri-download-cloud-2-line align-bottom me-1"></i> Sincronizar agora
-    </button>`;
+    const podeSync = row.status === "conectado";
+    const titulo = row.status !== "conectado"
+        ? "A conta precisa ser autorizada novamente"
+        : `Importar agora os pedidos ${plat.tipoPedido} pendentes de coleta`;
+    return `<div class="d-flex flex-wrap justify-content-lg-end gap-2">
+        <button type="button" class="btn btn-soft-primary btn-sm text-nowrap" data-sync="${escapeHtml(chaveConta(row))}" title="${escapeHtml(titulo)}"${podeSync ? "" : " disabled"}>
+            <i class="ri-download-cloud-2-line align-bottom me-1"></i> Sincronizar agora
+        </button>
+        <button type="button" class="btn btn-soft-danger btn-sm text-nowrap" data-remover="${escapeHtml(chaveConta(row))}">
+            Remover autenticação
+        </button>
+    </div>`;
 }
 
 function limparFiltros() {
@@ -436,12 +459,12 @@ async function alertarSellerOcupado({ baseNome, nickDono, chaveDono, platform })
 
 async function confirmarDesvinculo(nick, baseNome) {
     if (typeof Swal === "undefined") {
-        return confirm(`Remover o vínculo de ${nick} com ${baseNome}? Os pedidos desta conta deixarão de ser importados.`);
+        return confirm(`Remover a associação de ${nick} com ${baseNome}? A conta autenticada continua podendo importar os pedidos.`);
     }
     const r = await Swal.fire({
         icon: "question",
-        title: "Remover vínculo?",
-        html: `A conta <strong>${escapeHtml(nick)}</strong> deixará de importar pedidos como <strong>${escapeHtml(baseNome)}</strong> até ser vinculada de novo.`,
+        title: "Remover associação?",
+        html: `A conta <strong>${escapeHtml(nick)}</strong> deixará de ficar associada a <strong>${escapeHtml(baseNome)}</strong>. A importação dos pedidos continua.`,
         showCancelButton: true,
         confirmButtonText: "Remover vínculo",
         cancelButtonText: "Cancelar",
@@ -515,14 +538,57 @@ async function salvarVinculo(sel, conta, valor, anterior) {
         const data = await res.json();
         notificar(
             "success",
-            data.base_nome ? "Seller vinculado" : "Vínculo removido",
-            data.base_nome ? `Pedidos desta conta serão importados como "${data.base_nome}".` : "Os pedidos desta conta não serão importados."
+            data.base_nome ? "Cliente associado" : "Associação removida",
+            data.base_nome ? `Pedidos desta conta serão importados como "${data.base_nome}".` : "A conta autenticada continua podendo importar os pedidos."
         );
         loadSellers();
     } catch (_) {
         sel.value = anterior;
         sel.disabled = false;
         notificar("error", "Erro", "Falha de conexão ao salvar o vínculo.");
+    }
+}
+
+async function confirmarRemocao(nick, plataforma) {
+    const texto = `A operação deixa de importar os pedidos de ${nick} ${plataforma}. O cadastro do seller e os pedidos já importados permanecem.`;
+    if (typeof Swal === "undefined") return confirm(texto);
+    const r = await Swal.fire({
+        icon: "warning",
+        title: "Remover autenticação?",
+        text: texto,
+        showCancelButton: true,
+        confirmButtonText: "Remover autenticação",
+        cancelButtonText: "Cancelar",
+        customClass: { confirmButton: "btn btn-danger me-2", cancelButton: "btn btn-light" },
+        buttonsStyling: false,
+    });
+    return r.isConfirmed;
+}
+
+async function removerAutenticacao(btn) {
+    const conta = contaPorChave(btn.getAttribute("data-remover"));
+    if (!conta) return;
+    const plat = PLATAFORMA[conta.platform];
+    if (!plat) return;
+    const nick = nickDaConta(conta);
+    const naPlataforma = `${plat.artigo} ${plat.nome}`;
+    if (!(await confirmarRemocao(nick, naPlataforma))) return;
+    const original = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = "Removendo...";
+    try {
+        const res = await fetch(`${API_BASE}/${plat.rota}/sellers/${encodeURIComponent(idDaConta(conta))}`, {
+            method: "DELETE",
+            credentials: "include",
+        });
+        if (!res.ok) throw new Error(mensagemDoDetalhe(await lerErroDetalhe(res), "Não foi possível remover a autenticação."));
+        notificar("success", "Autenticação removida", "A operação deixou de importar os pedidos desta loja.");
+        loadSellers();
+        loadCoberturaHub();
+    } catch (e) {
+        btn.disabled = false;
+        btn.innerHTML = original;
+        notificar("error", "Erro", e.message || "Não foi possível remover a autenticação.");
     }
 }
 
@@ -545,7 +611,7 @@ async function sincronizarSeller(btn) {
         const s = (data.sellers || [])[0] || {};
         const naPlataforma = `${plat.artigo === "do" ? "no" : "na"} ${plat.nome}`;
         const motivos = {
-            sem_vinculo: "Conta não associada a um seller.",
+            sem_vinculo: "Não foi possível preparar o cadastro desta conta.",
             requer_reautorizacao: `A conta precisa ser autorizada novamente ${naPlataforma}.`,
             erro_conexao: `Não foi possível acessar a conta ${naPlataforma}.`,
             erro_api_ml: "O Mercado Livre não respondeu. Tente novamente em instantes.",
@@ -616,10 +682,31 @@ function mostrarForaCobertura(linhas, pedidos) {
 function checkReturnFromAuth() {
     const params = new URLSearchParams(window.location.search);
     const retornos = [
-        { chave: "ml", texto: "A conta foi autorizada. Agora escolha o seller cadastrado dela na lista abaixo." },
-        { chave: "shopee", texto: "A loja Shopee foi autorizada. Agora escolha o seller cadastrado dela na lista abaixo." },
+        { chave: "ml", texto: "A conta foi autorizada. Você já pode sincronizar os pedidos. Se ela aparecer sem cliente, associe o cadastro nesta tela." },
+        { chave: "shopee", texto: "A loja Shopee foi autorizada. Você já pode sincronizar os pedidos. Se ela aparecer sem cliente, associe o cadastro nesta tela." },
     ];
     retornos.forEach(({ chave, texto }) => {
+        if (params.get(chave) === "erro" && (params.get("motivo") === "cobertura" || params.get("motivo") === "modo")) {
+            const cobertura = params.get("motivo") === "cobertura";
+            if (typeof Swal !== "undefined") {
+                Swal.fire({
+                    icon: "error",
+                    title: cobertura ? "Cobertura em conflito" : "Autenticação indisponível",
+                    text: cobertura
+                        ? textoConflitoCobertura(params.get("loja"), params.get("areas"))
+                        : "Disponível apenas quando a operação trabalha com sellers.",
+                });
+            }
+            try {
+                const url = new URL(window.location.href);
+                url.searchParams.delete(chave);
+                url.searchParams.delete("motivo");
+                url.searchParams.delete("loja");
+                url.searchParams.delete("areas");
+                window.history.replaceState({}, "", url.toString());
+            } catch (_) {}
+            return;
+        }
         if (params.get(chave) !== "ok") return;
         if (typeof Swal !== "undefined") {
             Swal.fire({ icon: "success", title: "Conta conectada", text: texto, timer: 3500, showConfirmButton: false });
@@ -664,6 +751,89 @@ async function gerarLink() {
     } finally {
         btn.disabled = false;
         btn.innerHTML = original;
+    }
+}
+
+async function loadCoberturaHub() {
+    const card = document.getElementById("cardCoberturaHub");
+    const lista = document.getElementById("listaCoberturaHub");
+    if (!card || !lista) return;
+    try {
+        const res = await fetch(`${API_BASE}/hub/admin/associacoes`, { credentials: "include" });
+        if (res.status === 404 || res.status === 403) {
+            card.classList.add("d-none");
+            return;
+        }
+        if (!res.ok) {
+            card.classList.add("d-none");
+            return;
+        }
+        const data = await res.json();
+        if (!data.hub_ativo) {
+            card.classList.add("d-none");
+            return;
+        }
+        const itens = data.associacoes || [];
+        if (!itens.length) {
+            card.classList.remove("d-none");
+            lista.innerHTML = '<p class="text-muted mb-0">Nenhuma conta associada a esta operação.</p>';
+            return;
+        }
+        card.classList.remove("d-none");
+        lista.innerHTML = itens.map((item) => {
+            const nome = (item.conta && (item.conta.nickname || item.conta.external_account_id)) || "Conta";
+            const faixas = (item.faixas || []).map((f) => `${f.cep_inicio}-${f.cep_fim}`).join(", ");
+            return `<div class="border rounded p-3" data-link="${item.link_id}">
+                <div class="fw-semibold mb-1">${escapeHtml(nome)}</div>
+                <div class="small text-muted mb-2">${faixas ? escapeHtml(faixas) : "Sem faixa cadastrada. Com uma única operação, a cobertura atual continua valendo."}</div>
+                <label class="form-label" for="faixa-${item.link_id}">Nova faixa (CEP inicial e final)</label>
+                <div class="d-flex flex-wrap gap-2">
+                    <input class="form-control form-control-sm" style="max-width:140px" id="faixa-${item.link_id}" data-inicio placeholder="05000000">
+                    <input class="form-control form-control-sm" style="max-width:140px" data-fim placeholder="05999999">
+                    <button type="button" class="btn btn-sm btn-primary" data-salvar-cobertura="${item.link_id}">Salvar faixa</button>
+                </div>
+            </div>`;
+        }).join("");
+        lista.querySelectorAll("[data-salvar-cobertura]").forEach((btn) => {
+            btn.addEventListener("click", () => salvarCoberturaHub(btn.getAttribute("data-salvar-cobertura")));
+        });
+    } catch (e) {
+        card.classList.add("d-none");
+    }
+}
+
+async function salvarCoberturaHub(linkId) {
+    const box = document.querySelector(`[data-link="${linkId}"]`);
+    if (!box) return;
+    const inicio = (box.querySelector("[data-inicio]").value || "").trim();
+    const fim = (box.querySelector("[data-fim]").value || "").trim() || inicio;
+    if (!inicio) {
+        notificar("error", "Cobertura", "Informe o CEP inicial.");
+        return;
+    }
+    try {
+        const resAtual = await fetch(`${API_BASE}/hub/admin/associacoes`, { credentials: "include" });
+        if (!resAtual.ok) {
+            throw new Error(mensagemDoDetalhe(await lerErroDetalhe(resAtual), "Não foi possível ler a cobertura atual."));
+        }
+        const atual = await resAtual.json();
+        const assoc = (atual.associacoes || []).find((a) => String(a.link_id) === String(linkId));
+        if (!assoc) {
+            throw new Error("Associação não encontrada. Recarregue a página antes de salvar.");
+        }
+        const faixas = (assoc.faixas || []).map((f) => ({ cep_inicio: f.cep_inicio, cep_fim: f.cep_fim }));
+        faixas.push({ cep_inicio: inicio, cep_fim: fim });
+        const res = await fetch(`${API_BASE}/hub/admin/associacoes/${linkId}/cobertura`, {
+            method: "PUT",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ faixas }),
+        });
+        if (!res.ok) throw new Error(mensagemDoDetalhe(await lerErroDetalhe(res), "Não foi possível salvar a cobertura."));
+        notificar("success", "Cobertura salva", "A faixa desta operação foi atualizada.");
+        loadCoberturaHub();
+    } catch (e) {
+        notificar("error", "Cobertura", e.message || "Falha ao salvar.");
     }
 }
 

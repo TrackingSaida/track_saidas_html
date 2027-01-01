@@ -189,10 +189,15 @@ async function apiDelete(id) {
     const mlHtml = mlContas.length
       ? `<div class="small text-muted">Mercado Livre: ${mlNomes} · <a href="tracking-autenticacao.html">Gerenciar em Autenticação</a></div>`
       : "";
+    const entregaHtml = b.entrega_pedidos
+      ? `<div class="small text-muted">Entrega pedidos nossos</div>`
+      : "";
+    const precoPendente = Number(b.ml || 0) === 0 && Number(b.shopee || 0) === 0 && Number(b.avulso || 0) === 0;
+    const precoHtml = precoPendente ? `<div class="small">Preço pendente</div>` : "";
     return `
       <tr class="row-selectable" data-id="${id}">
         <td class="text-center"><input class="form-check-input sel-row" type="radio" name="sel-base" value="${id}"></td>
-        <td>${b.base || "-"}${mlHtml}</td>
+        <td>${b.base || ("#" + id)}${precoHtml}${entregaHtml}${mlHtml}</td>
         <td class="text-end">R$ ${Number(b.ml).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.shopee).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.avulso).toFixed(2).replace(".", ",")}</td>
@@ -230,6 +235,8 @@ async function apiDelete(id) {
     } catch (err) {
       OWNER_INFO = null;
     }
+    atualizarCardConviteAuto();
+    if (isOwnerTipoBase()) carregarConviteAuto();
   }
 
   function preencherFormSellerDados(seller) {
@@ -257,11 +264,10 @@ async function apiDelete(id) {
 
   async function carregarSellerDados(baseId = null) {
     if (!OWNER_INFO || !OWNER_INFO.id_owner) return;
+    if (baseId == null) return;
     const seq = ++sellerDadosSeq;
     try {
-      const url = baseId != null
-        ? `${API_URL}/owner/${encodeURIComponent(OWNER_INFO.id_owner)}/seller-dados?base_id=${encodeURIComponent(baseId)}`
-        : `${API_URL}/owner/${encodeURIComponent(OWNER_INFO.id_owner)}/seller-dados`;
+      const url = `${API_URL}/owner/${encodeURIComponent(OWNER_INFO.id_owner)}/seller-dados?base_id=${encodeURIComponent(baseId)}`;
       const seller = await http(url);
       if (seq !== sellerDadosSeq || !seller) return;
       preencherFormSellerDados(seller);
@@ -359,7 +365,10 @@ async function apiDelete(id) {
     if (empty) empty.classList.add("d-none");
     if (content) content.classList.remove("d-none");
     atualizarVisibilidadePortalSeller();
-    if (isOwnerTipoBase()) loadPortalAcesso();
+    if (isOwnerTipoBase()) {
+      loadPortalAcesso();
+      carregarConviteSeller();
+    }
   }
 
   async function loadSellerDetail() {
@@ -445,19 +454,33 @@ async function apiDelete(id) {
         pgNumbers.innerHTML = html;
       }
     }
+
+    if (!SELECTED_ID) return;
+    const visivel = pageItems.some((b) => String(b.id_base || b.id) === String(SELECTED_ID));
+    if (!visivel) {
+      limparSelecaoCliente();
+      return;
+    }
+    const tr = qs(`#tbody-bases tr[data-id="${SELECTED_ID}"]`);
+    if (tr) {
+      tr.classList.add("table-active");
+      const radio = tr.querySelector("input.sel-row");
+      if (radio) radio.checked = true;
+    }
   }
 
   async function listarBases() {
     try {
       const data = await apiList();
       const term = (qs("#search")?.value || "").toLowerCase();
-      const filtrados = data.filter(b =>
-        b.base?.toLowerCase().includes(term)
-      );
+      const filtrados = data.filter((b) => {
+        const nome = String(b.base || (b.id_base != null ? "#" + b.id_base : "")).toLowerCase();
+        return nome.includes(term);
+      });
       DATA_CACHE = filtrados;
       CURRENT_PAGE = 1;
+      limparSelecaoCliente();
       renderPage();
-      showSellerDetailEmpty();
     } catch (err) {
       console.error(err);
       toast(typeof window.ownerTerm === "function" ? window.ownerTerm("falha_carregar_bases") : "Falha ao carregar bases.", false);
@@ -492,6 +515,13 @@ async function apiDelete(id) {
     }
     aplicarPeriodoFechamento(data?.periodo_fechamento);
 
+    if (qs("#entregaPedidos")) qs("#entregaPedidos").checked = !!data?.entrega_pedidos;
+    limparPrecoPagarForm();
+    atualizarBlocoEntregaPedidos(data);
+    if (data?.id_base && data?.entrega_pedidos && podeMarcarEntregaPedidos(data)) {
+      carregarPrecoPagar(data.id_base);
+    }
+
     atualizarAjudaCamposSeller();
     formModal.show();
   }
@@ -504,16 +534,54 @@ async function apiDelete(id) {
     ).toLowerCase();
   }
 
+  function clientesModoAtual() {
+    const modo = (
+      OWNER_INFO?.clientes_modo ||
+      window.CLIENTES_MODO ||
+      (ownerTipoAtual() === "base" ? "sellers" : "bases")
+    ).toLowerCase();
+    if (ownerTipoAtual() === "base") return "sellers";
+    if (modo === "sellers" || modo === "ambos") return modo;
+    return "bases";
+  }
+
   function isOwnerTipoBase() {
-    return ownerTipoAtual() === "base";
+    const modo = clientesModoAtual();
+    return modo === "sellers" || modo === "ambos";
+  }
+
+  function limparSelecaoCliente() {
+    SELECTED_ID = null;
+    PORTAL_ACCESS = null;
+    CONVITE_SELLER = null;
+    if (qs("#btnHeaderEdit")) qs("#btnHeaderEdit").disabled = true;
+    if (qs("#btnHeaderDel")) qs("#btnHeaderDel").disabled = true;
+    showSellerDetailEmpty();
+    atualizarAcoesSellerSelecionado();
+  }
+
+  function atualizarAcoesSellerSelecionado() {
+    const temSeller = !!SELECTED_ID && isOwnerTipoBase();
+    const btnGerarSeller = qs("#btnGerarConviteSeller");
+    const btnPortal = qs("#btnGrupoPortalSeller");
+    if (btnGerarSeller) btnGerarSeller.disabled = !temSeller;
+    if (btnPortal) btnPortal.disabled = !temSeller;
+    if (!temSeller) {
+      qs("#btnCopiarConviteSeller")?.classList.add("d-none");
+      qs("#btnRevogarConviteSeller")?.classList.add("d-none");
+      qs("#conviteSellerLinkWrap")?.classList.add("d-none");
+      const statusConvite = qs("#conviteSellerStatus");
+      if (statusConvite) statusConvite.textContent = "Selecione um seller para gerar o link.";
+      const statusPortal = qs("#portal-seller-status");
+      if (statusPortal) statusPortal.textContent = "Selecione um seller.";
+    }
   }
 
   function atualizarVisibilidadePortalSeller() {
-    const block = qs("#portal-seller-block");
-    if (!block) return;
-    // Portal de etiquetas só para Owner tipo Base (Seller).
-    // Sub_base cadastra Bases normalmente, sem este bloco no detail.
-    block.classList.toggle("d-none", !isOwnerTipoBase());
+    const mostra = isOwnerTipoBase();
+    qs("#grupoConviteSeller")?.classList.toggle("d-none", !mostra);
+    qs("#grupoPortalSeller")?.classList.toggle("d-none", !mostra);
+    atualizarAcoesSellerSelecionado();
   }
 
   function atualizarAjudaCamposSeller() {
@@ -521,19 +589,108 @@ async function apiDelete(id) {
     const cnpjHelp = qs("#sellerCnpjHelp");
     const cepHelp = qs("#sellerCepHelp");
     if (cnpjHelp) {
-      cnpjHelp.textContent = isSeller
-        ? "Obrigatório quando o owner for do tipo Base (Seller)."
-        : "Opcional quando o owner for do tipo Subbase.";
+      cnpjHelp.textContent = "Opcional. Se informar, o CNPJ precisa ser válido.";
     }
     if (cepHelp) {
-      cepHelp.textContent = isSeller
-        ? "Digite o CEP e saia do campo para preencher o endereço. Obrigatório para Base (Seller)."
-        : "Opcional. Digite o CEP e saia do campo para preencher o endereço.";
+      cepHelp.textContent = "Opcional. Digite o CEP e saia do campo para preencher o endereço.";
     }
   }
 
+  function podeMarcarEntregaPedidos(data) {
+    return clientesModoAtual() === "ambos" && !(data && data.tem_autenticacao);
+  }
+
+  function atualizarBlocoEntregaPedidos(data) {
+    const bloco = qs("#blocoEntregaPedidos");
+    const blocoPreco = qs("#blocoPrecoPagar");
+    const toggle = qs("#entregaPedidos");
+    const pode = podeMarcarEntregaPedidos(data);
+    if (bloco) bloco.classList.toggle("d-none", !pode);
+    if (!pode && toggle) toggle.checked = false;
+    const ligado = pode && !!toggle?.checked;
+    if (blocoPreco) blocoPreco.classList.toggle("d-none", !ligado);
+  }
+
+  function formatMoedaInputPagar(valor) {
+    if (valor == null || valor === "") return "";
+    const n = Number(valor);
+    if (!Number.isFinite(n)) return "";
+    return `R$ ${n.toFixed(2).replace(".", ",")}`;
+  }
+
+  function atualizarBadgePrecoPagar(campo, origem) {
+    const el = qs(`#lblPagar${campo}`);
+    if (!el) return;
+    const proprio = String(origem || "").toLowerCase() === "proprio";
+    el.textContent = proprio ? "Preço próprio" : "Padrão";
+    el.className = proprio ? "badge bg-warning-subtle text-warning" : "badge bg-light text-muted";
+  }
+
+  let PRECO_PAGAR_GLOBAL = { shopee_valor: null, ml_valor: null, avulso_valor: null };
+
+  function limparPrecoPagarForm() {
+    PRECO_PAGAR_GLOBAL = { shopee_valor: null, ml_valor: null, avulso_valor: null };
+    ["Shopee", "Ml", "Avulso"].forEach((c) => {
+      const inp = qs(`#pagar${c}`);
+      if (inp) inp.value = "";
+      atualizarBadgePrecoPagar(c, "global");
+    });
+  }
+
+  function aplicarPrecoPagarView(data) {
+    const mapa = { Shopee: "shopee_valor", Ml: "ml_valor", Avulso: "avulso_valor" };
+    const global = data?.global || {};
+    PRECO_PAGAR_GLOBAL = {
+      shopee_valor: global.shopee_valor != null ? Number(global.shopee_valor) : null,
+      ml_valor: global.ml_valor != null ? Number(global.ml_valor) : null,
+      avulso_valor: global.avulso_valor != null ? Number(global.avulso_valor) : null,
+    };
+    const origem = data?.origem || {};
+    const fonte = data?.efetivo || global;
+    Object.entries(mapa).forEach(([label, key]) => {
+      const inp = qs(`#pagar${label}`);
+      if (inp) inp.value = formatMoedaInputPagar(fonte[key]);
+      atualizarBadgePrecoPagar(label, origem[key] || "global");
+    });
+  }
+
+  async function carregarPrecoPagar(idBase) {
+    if (!idBase) {
+      limparPrecoPagarForm();
+      return;
+    }
+    try {
+      const data = await http(`${API_URL}/base-repasse/bases/${encodeURIComponent(idBase)}/preco-pagar`);
+      aplicarPrecoPagarView(data);
+    } catch (_) {
+      limparPrecoPagarForm();
+    }
+  }
+
+  function valorCanalOuNullSePadrao(inputSel, globalKey) {
+    const raw = qs(inputSel)?.value?.trim();
+    if (!raw) return null;
+    const valor = parseMoeda(raw);
+    const padrao = PRECO_PAGAR_GLOBAL[globalKey];
+    if (padrao != null && Number(valor) === Number(padrao)) return null;
+    return valor;
+  }
+
+  async function salvarPrecoPagar(idBase) {
+    if (!idBase || !qs("#entregaPedidos")?.checked) return;
+    const body = {
+      shopee_valor: valorCanalOuNullSePadrao("#pagarShopee", "shopee_valor"),
+      ml_valor: valorCanalOuNullSePadrao("#pagarMl", "ml_valor"),
+      avulso_valor: valorCanalOuNullSePadrao("#pagarAvulso", "avulso_valor"),
+    };
+    await http(`${API_URL}/base-repasse/bases/${encodeURIComponent(idBase)}/preco-pagar`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    });
+  }
+
   function formPayload() {
-    return {
+    const payload = {
       base: normalizeNome(qs("#base").value || ""),
       ml: parseMoeda(qs("#flex").value),
       shopee: parseMoeda(qs("#shopee").value),
@@ -543,6 +700,10 @@ async function apiDelete(id) {
       agenda_coleta_confirmada: qs("#agendaConfirmada").checked,
       periodo_fechamento: periodoFechamentoDoFormulario(),
     };
+    if (podeMarcarEntregaPedidos({ tem_autenticacao: false })) {
+      payload.entrega_pedidos = !!qs("#entregaPedidos")?.checked;
+    }
+    return payload;
   }
 
   let PORTAL_ACCESS = null;
@@ -645,7 +806,10 @@ async function apiDelete(id) {
       atualizarVisibilidadePortalSeller();
       return;
     }
-    if (!SELECTED_ID || !statusEl) return;
+    if (!SELECTED_ID || !statusEl) {
+      atualizarAcoesSellerSelecionado();
+      return;
+    }
     try {
       const data = await http(`${API_URL}/portal/acessos?id_base=${encodeURIComponent(SELECTED_ID)}`);
       PORTAL_ACCESS = data;
@@ -661,9 +825,7 @@ async function apiDelete(id) {
         btnReset?.classList.remove("d-none");
         btnOff?.classList.add("d-none");
       } else {
-        statusEl.textContent = data?.endereco_completo
-          ? "Sem acesso ao portal."
-          : "Complete o endereço do seller para liberar o portal.";
+        statusEl.textContent = "Sem acesso ao portal.";
         btnLib?.classList.remove("d-none");
         btnReset?.classList.add("d-none");
         btnOff?.classList.add("d-none");
@@ -1059,6 +1221,7 @@ async function apiDelete(id) {
       SELECTED_ID = tr.dataset.id;
       qs("#btnHeaderEdit").disabled = false;
       qs("#btnHeaderDel").disabled = false;
+      atualizarAcoesSellerSelecionado();
       loadSellerDetail();
     });
 
@@ -1109,9 +1272,14 @@ async function apiDelete(id) {
 
     const openNovaBase = () => {
       openForm("create");
-      qs("#btnHeaderEdit").disabled = true;
-      qs("#btnHeaderDel").disabled = true;
+      limparSelecaoCliente();
     };
+
+    qs("#entregaPedidos")?.addEventListener("change", () => {
+      atualizarBlocoEntregaPedidos({ tem_autenticacao: false, id_base: qs("#baseId")?.value || null });
+      const idForm = qs("#baseId")?.value;
+      if (qs("#entregaPedidos")?.checked && idForm) carregarPrecoPagar(idForm);
+    });
 
     qs("#btnAdd")?.addEventListener("click", openNovaBase);
     qs("#btnAddManual")?.addEventListener("click", openNovaBase);
@@ -1140,7 +1308,7 @@ async function apiDelete(id) {
 
     qs("#btnPortalReset")?.addEventListener("click", async () => {
       const id = PORTAL_ACCESS?.acesso?.id;
-      if (!id || !isOwnerTipoBase()) return;
+      if (!SELECTED_ID || !id || !isOwnerTipoBase()) return;
       try {
         const data = await http(`${API_URL}/portal/acessos/${id}/reset-senha`, { method: "POST", body: "{}" });
         showPortalSenha(data.login, data.senha_temporaria);
@@ -1152,7 +1320,7 @@ async function apiDelete(id) {
 
     qs("#btnPortalDesativar")?.addEventListener("click", async () => {
       const id = PORTAL_ACCESS?.acesso?.id;
-      if (!id || !isOwnerTipoBase()) return;
+      if (!SELECTED_ID || !id || !isOwnerTipoBase()) return;
       try {
         await http(`${API_URL}/portal/acessos/${id}`, {
           method: "POST",
@@ -1166,7 +1334,7 @@ async function apiDelete(id) {
     });
 
     qs("#btnCopiarLinkPortal")?.addEventListener("click", () => {
-      if (!isOwnerTipoBase()) return;
+      if (!SELECTED_ID || !isOwnerTipoBase()) return;
       const login = PORTAL_ACCESS?.acesso?.login || "";
       if (!login) {
         copiarTextoPortal(
@@ -1208,9 +1376,7 @@ async function apiDelete(id) {
           toast("Base excluída.");
           await listarBases();
           modal.hide();
-          SELECTED_ID = null;
-          qs("#btnHeaderEdit").disabled = true;
-          qs("#btnHeaderDel").disabled = true;
+          limparSelecaoCliente();
         } catch (err) {
           toast("Erro ao excluir base.", false);
         }
@@ -1243,14 +1409,11 @@ async function apiDelete(id) {
         : { tipo: null, chave: (qs("#sellerPix")?.value || "").trim() || null, erro: "" };
 
       const errosSeller = [];
-      if (ownerTipo === "base") {
-        const ot = (k) => (typeof window.ownerTerm === "function" ? window.ownerTerm(k) : k);
-        if (!cnpjDig) errosSeller.push(ot("cnpj_obrigatorio_entidade"));
-        if (cepDig.length !== 8) errosSeller.push(ot("cep_obrigatorio_entidade"));
-        if (!rua) errosSeller.push(ot("rua_obrigatoria_entidade"));
-        if (!numero) errosSeller.push(ot("numero_obrigatorio_entidade"));
-        if (!bairro) errosSeller.push(ot("bairro_obrigatorio_entidade"));
-        if (!cidade) errosSeller.push(ot("cidade_obrigatoria_entidade"));
+      const ot = (k) => (typeof window.ownerTerm === "function" ? window.ownerTerm(k) : k);
+      if (cnpjDig && cnpjDig.length !== 14) errosSeller.push("CNPJ inválido. Confira os números.");
+      if (cepDig && cepDig.length !== 8) errosSeller.push("Informe um CEP com 8 números.");
+      if (ownerTipo !== "base" && clientesModoAtual() === "bases" && !payload.base) {
+        errosSeller.push(ot("informe_nome_base"));
       }
 
       if (pix.erro) errosSeller.push(pix.erro);
@@ -1270,6 +1433,9 @@ async function apiDelete(id) {
         } else {
           const created = await apiCreate(payload);
           baseIdForSeller = created?.id_base || null;
+        }
+        if (payload.entrega_pedidos && baseIdForSeller != null) {
+          await salvarPrecoPagar(baseIdForSeller);
         }
 
         // Atualiza CNPJ/endereço do Seller para este owner/base (um registro por base)
@@ -1321,4 +1487,156 @@ async function apiDelete(id) {
       }
     });
   });
+
+  function linkOnboarding(token) {
+    return new URL(`onboarding-seller.html?c=${encodeURIComponent(token)}`, window.location.href).href;
+  }
+
+  function conviteUtilizavel(convite) {
+    return !!(convite && convite.ativo && !convite.expirado && !convite.esgotado);
+  }
+
+  async function copiarLinkOnboarding(url, okMsg) {
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(okMsg || "Link copiado.");
+    } catch (_) {
+      toast("Não foi possível copiar. Copie o endereço manualmente.", false);
+    }
+  }
+
+  function atualizarCardConviteAuto() {
+    atualizarVisibilidadePortalSeller();
+  }
+
+  let CONVITE_AUTO = null;
+  let CONVITE_SELLER = null;
+
+  function renderConviteAuto() {
+    const vazio = qs("#conviteSellerAutoVazio");
+    const ativo = qs("#conviteSellerAutoAtivo");
+    const urlEl = qs("#conviteSellerAutoUrl");
+    const meta = qs("#conviteSellerAutoMeta");
+    const utilizavel = conviteUtilizavel(CONVITE_AUTO);
+    vazio?.classList.toggle("d-none", utilizavel);
+    ativo?.classList.toggle("d-none", !utilizavel);
+    qs("#btnCopiarConviteSellerAuto")?.classList.toggle("d-none", !utilizavel);
+    qs("#btnRevogarConviteSellerAuto")?.classList.toggle("d-none", !utilizavel);
+    if (!utilizavel) return;
+    const href = linkOnboarding(CONVITE_AUTO.token);
+    if (urlEl) {
+      urlEl.href = href;
+      urlEl.textContent = href;
+    }
+    if (meta) {
+      const usos = CONVITE_AUTO.limite_usos != null ? `${CONVITE_AUTO.usos || 0} de ${CONVITE_AUTO.limite_usos} usos` : `${CONVITE_AUTO.usos || 0} usos`;
+      meta.textContent = `Válido até ${new Date(CONVITE_AUTO.expira_em).toLocaleDateString("pt-BR")} · ${usos}`;
+    }
+  }
+
+  async function carregarConviteAuto() {
+    if (!isOwnerTipoBase()) return;
+    try {
+      const data = await http(`${API_URL}/convite-seller`);
+      CONVITE_AUTO = data?.convite || null;
+      renderConviteAuto();
+    } catch (err) {
+      const msg = qs("#conviteSellerAutoMsg");
+      if (msg) msg.textContent = err.message || "Não foi possível carregar o link de autocadastro.";
+    }
+  }
+
+  function renderConviteSeller() {
+    const wrap = qs("#conviteSellerLinkWrap");
+    const urlEl = qs("#conviteSellerUrl");
+    const statusEl = qs("#conviteSellerStatus");
+    const utilizavel = conviteUtilizavel(CONVITE_SELLER);
+    wrap?.classList.toggle("d-none", !utilizavel);
+    qs("#btnCopiarConviteSeller")?.classList.toggle("d-none", !utilizavel);
+    qs("#btnRevogarConviteSeller")?.classList.toggle("d-none", !utilizavel);
+    if (!statusEl) return;
+    if (!SELECTED_ID) {
+      statusEl.textContent = "Selecione um seller para gerar o link.";
+      return;
+    }
+    if (!utilizavel) {
+      statusEl.textContent = "Nenhum link ativo para este seller.";
+      return;
+    }
+    const href = linkOnboarding(CONVITE_SELLER.token);
+    if (urlEl) {
+      urlEl.href = href;
+      urlEl.textContent = href;
+    }
+    statusEl.textContent = `Válido até ${new Date(CONVITE_SELLER.expira_em).toLocaleDateString("pt-BR")}.`;
+  }
+
+  async function carregarConviteSeller() {
+    if (!isOwnerTipoBase() || !SELECTED_ID) return;
+    try {
+      const data = await http(`${API_URL}/convite-seller/seller/${encodeURIComponent(SELECTED_ID)}`);
+      CONVITE_SELLER = data?.convite || null;
+      renderConviteSeller();
+    } catch (_) {
+      CONVITE_SELLER = null;
+      renderConviteSeller();
+    }
+  }
+
+  qs("#btnGerarConviteSellerAuto")?.addEventListener("click", async () => {
+    if (!isOwnerTipoBase()) return;
+    try {
+      const data = await http(`${API_URL}/convite-seller`, { method: "POST", body: JSON.stringify({}) });
+      CONVITE_AUTO = data?.convite || null;
+      renderConviteAuto();
+      toast("Link de autocadastro gerado.");
+    } catch (err) {
+      toast(err.message || "Não foi possível gerar o link.", false);
+    }
+  });
+  qs("#btnCopiarConviteSellerAuto")?.addEventListener("click", () => {
+    if (!conviteUtilizavel(CONVITE_AUTO)) return;
+    copiarLinkOnboarding(linkOnboarding(CONVITE_AUTO.token), "Link de autocadastro copiado.");
+  });
+  qs("#btnRevogarConviteSellerAuto")?.addEventListener("click", async () => {
+    if (!isOwnerTipoBase()) return;
+    try {
+      await http(`${API_URL}/convite-seller`, { method: "DELETE" });
+      CONVITE_AUTO = null;
+      renderConviteAuto();
+      toast("Link de autocadastro revogado.");
+    } catch (err) {
+      toast(err.message || "Não foi possível revogar o link.", false);
+    }
+  });
+  qs("#btnGerarConviteSeller")?.addEventListener("click", async () => {
+    if (!SELECTED_ID || !isOwnerTipoBase()) return;
+    try {
+      const data = await http(`${API_URL}/convite-seller/seller/${encodeURIComponent(SELECTED_ID)}`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      CONVITE_SELLER = data?.convite || null;
+      renderConviteSeller();
+      toast("Link do seller gerado.");
+    } catch (err) {
+      toast(err.message || "Não foi possível gerar o link.", false);
+    }
+  });
+  qs("#btnCopiarConviteSeller")?.addEventListener("click", () => {
+    if (!SELECTED_ID || !conviteUtilizavel(CONVITE_SELLER)) return;
+    copiarLinkOnboarding(linkOnboarding(CONVITE_SELLER.token), "Link do seller copiado.");
+  });
+  qs("#btnRevogarConviteSeller")?.addEventListener("click", async () => {
+    if (!SELECTED_ID || !isOwnerTipoBase()) return;
+    try {
+      await http(`${API_URL}/convite-seller/seller/${encodeURIComponent(SELECTED_ID)}`, { method: "DELETE" });
+      CONVITE_SELLER = null;
+      renderConviteSeller();
+      toast("Link do seller revogado.");
+    } catch (err) {
+      toast(err.message || "Não foi possível revogar o link.", false);
+    }
+  });
+
 })();
