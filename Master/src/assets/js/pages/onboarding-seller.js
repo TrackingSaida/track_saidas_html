@@ -369,17 +369,22 @@
         qs("#obInvalid").classList.remove("d-none");
         return;
       }
+      const primeiraCarga = !infoAtual;
       infoAtual = info;
       qs("#obTitulo").textContent = info.tipo === "seller" ? "Autentique sua loja" : "Cadastre sua loja";
       qs("#obResumo").textContent = (info.nome_owner || "A transportadora") + " convidou você para o ROTEVO.";
       qs("#obFluxo").classList.remove("d-none");
-      fillDados(info.dados);
+      if (primeiraCarga) fillDados(info.dados);
       if (info.seller_nome && !qs("#obNome").value) qs("#obNome").value = info.seller_nome;
       mostrarEtapa(info);
       if (erroLink) {
         msg("Não foi possível concluir a autenticação da loja. Tente de novo neste mesmo link.", "danger");
       }
     } catch (err) {
+      if (infoAtual) {
+        msg(err.message || "Não foi possível atualizar o status da loja.", "danger");
+        return;
+      }
       qs("#obResumo").textContent = err.message || "Este link não está mais ativo.";
       qs("#obInvalid").classList.remove("d-none");
     }
@@ -562,6 +567,26 @@
     } catch (err) {
       msg(err.message, "danger");
     }
+  });
+
+  let ignorarPrimeiroRetorno = true;
+  function recarregarAoVoltar() {
+    if (ignorarPrimeiroRetorno) {
+      ignorarPrimeiroRetorno = false;
+      return;
+    }
+    if (document.visibilityState && document.visibilityState !== "visible") return;
+    if (!token) return;
+    const progresso = infoAtual && infoAtual.progresso;
+    const lojaOk = !!(progresso && (progresso.ml || progresso.shopee || infoAtual.loja_ja_autenticada));
+    if (lojaOk) return;
+    carregar();
+  }
+
+  document.addEventListener("visibilitychange", recarregarAoVoltar);
+  window.addEventListener("pageshow", function (ev) {
+    if (ev.persisted) ignorarPrimeiroRetorno = false;
+    recarregarAoVoltar();
   });
 
   carregar();
