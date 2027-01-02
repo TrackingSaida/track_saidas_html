@@ -336,19 +336,23 @@ function contaHtml(row, donos) {
     return `
         <div class="list-group-item py-3 conta-row ${classeLinha}" data-conta="${escapeHtml(chave)}">
             <div class="row g-3 align-items-center">
-                <div class="col-lg-4 d-flex align-items-center gap-3">
-                    <span class="conta-plataforma rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0 ${plat.classe}" title="${escapeHtml(plat.nome)}">${escapeHtml(plat.sigla)}</span>
-                    <div class="min-w-0">
-                        <div class="fw-semibold text-truncate">${escapeHtml(nickDaConta(row))}</div>
-                        <div class="small text-muted">${escapeHtml(plat.nome)} · ID ${escapeHtml(String(idDaConta(row)))}${escapeHtml(conectadaEm)}</div>
+                <div class="col-12">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                        <div class="d-flex align-items-center gap-3 min-w-0">
+                            <span class="conta-plataforma rounded-circle d-inline-flex align-items-center justify-content-center flex-shrink-0 ${plat.classe}" title="${escapeHtml(plat.nome)}">${escapeHtml(plat.sigla)}</span>
+                            <div class="min-w-0">
+                                <div class="fw-semibold text-truncate">${escapeHtml(nickDaConta(row))}</div>
+                                <div class="small text-muted">${escapeHtml(plat.nome)} · ID ${escapeHtml(String(idDaConta(row)))}${escapeHtml(conectadaEm)}</div>
+                            </div>
+                        </div>
+                        <div class="conta-acoes">${acoesHtml(row)}</div>
                     </div>
                 </div>
-                <div class="col-lg-2">
+                <div class="col-12 col-md-4">
                     <span class="badge ${st.classe}">${escapeHtml(st.texto)}</span>
                     ${precisaAutorizacao(row) ? `<div><button type="button" class="btn btn-link btn-sm p-0 mt-1" data-reautorizar="${row.platform === "shopee" ? "shopee" : "ml"}">Gerar novo link</button></div>` : ""}
                 </div>
-                <div class="col-lg-3 conta-vinculo">${vinculoHtml(row, donos)}</div>
-                <div class="col-lg-3 text-lg-end">${acoesHtml(row)}</div>
+                <div class="col-12 col-md-8 conta-vinculo">${vinculoHtml(row, donos)}</div>
             </div>
         </div>`;
 }
@@ -386,7 +390,7 @@ function acoesHtml(row) {
     const titulo = row.status !== "conectado"
         ? "A conta precisa ser autorizada novamente"
         : `Importar agora os pedidos ${plat.tipoPedido} pendentes de coleta`;
-    return `<div class="d-flex flex-wrap justify-content-lg-end gap-2">
+    return `<div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-soft-primary btn-sm text-nowrap" data-sync="${escapeHtml(chaveConta(row))}" title="${escapeHtml(titulo)}"${podeSync ? "" : " disabled"}>
             <i class="ri-download-cloud-2-line align-bottom me-1"></i> Sincronizar agora
         </button>
