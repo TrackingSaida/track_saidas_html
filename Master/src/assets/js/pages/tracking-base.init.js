@@ -246,10 +246,18 @@ async function apiDelete(id) {
   // Estado
   // =======================================================
   let DATA_CACHE = [];
+  let LISTA_BRUTA = [];
   let SELECTED_ID = null;
   let OWNER_INFO = null;
   let CURRENT_PAGE = 1;
   let PER_PAGE = 10;
+  const FILTROS_LISTA = {
+    preco: "",
+    autenticacao: "",
+    canal: "",
+    entrega: "",
+    periodo: "",
+  };
   const formModal = new bootstrap.Modal("#oc-form");
 
   async function carregarOwnerInfo() {
@@ -400,16 +408,19 @@ async function apiDelete(id) {
       showSellerDetailEmpty();
       return;
     }
+    const idPedido = String(SELECTED_ID);
     try {
       const seller = await http(
-        `${API_URL}/owner/${encodeURIComponent(OWNER_INFO.id_owner)}/seller-dados?base_id=${encodeURIComponent(SELECTED_ID)}`
+        `${API_URL}/owner/${encodeURIComponent(OWNER_INFO.id_owner)}/seller-dados?base_id=${encodeURIComponent(idPedido)}`
       );
+      if (String(SELECTED_ID || "") !== idPedido) return;
       if (!seller) {
         renderSellerDetail({});
         return;
       }
       renderSellerDetail(seller);
     } catch (err) {
+      if (String(SELECTED_ID || "") !== idPedido) return;
       if (err && err.status === 404) {
         renderSellerDetail({});
         return;
@@ -493,18 +504,141 @@ async function apiDelete(id) {
     }
   }
 
+  function idClienteLista(b) {
+    return String(b?.id_base || b?.id || "");
+  }
+
+  function nomeClienteLista(b) {
+    return String(b?.base || (b?.id_base != null ? "#" + b.id_base : ""));
+  }
+
+  function precoPendenteCliente(b) {
+    return Number(b?.ml || 0) === 0 && Number(b?.shopee || 0) === 0 && Number(b?.avulso || 0) === 0;
+  }
+
+  function clienteTemCanal(b, canal) {
+    if (canal === "ml") return Array.isArray(b?.ml_contas) && b.ml_contas.length > 0;
+    if (canal === "shopee") return Array.isArray(b?.shopee_contas) && b.shopee_contas.length > 0;
+    return false;
+  }
+
+  function passaTipoCliente(b) {
+    if (clientesModoAtual() !== "ambos") return true;
+    const tipo = qs("#filtroTipo")?.value || "";
+    if (tipo === "sellers") return clienteEhSellerCobranca(b);
+    if (tipo === "bases") return !clienteEhSellerCobranca(b);
+    return true;
+  }
+
+  function passaFiltrosSecundarios(b) {
+    if (FILTROS_LISTA.preco === "pendente" && !precoPendenteCliente(b)) return false;
+    if (FILTROS_LISTA.preco === "com_preco" && precoPendenteCliente(b)) return false;
+    if (FILTROS_LISTA.autenticacao === "autenticado" && !b.tem_autenticacao) return false;
+    if (FILTROS_LISTA.autenticacao === "sem" && b.tem_autenticacao) return false;
+    if (FILTROS_LISTA.canal === "ml" && !clienteTemCanal(b, "ml")) return false;
+    if (FILTROS_LISTA.canal === "shopee" && !clienteTemCanal(b, "shopee")) return false;
+    if (FILTROS_LISTA.canal === "nenhum" && (clienteTemCanal(b, "ml") || clienteTemCanal(b, "shopee"))) return false;
+    if (clientesModoAtual() !== "sellers") {
+      if (FILTROS_LISTA.entrega === "sim" && !b.entrega_pedidos) return false;
+      if (FILTROS_LISTA.entrega === "nao" && b.entrega_pedidos) return false;
+    }
+    if (FILTROS_LISTA.periodo) {
+      const periodo = String(b.periodo_fechamento || "").toLowerCase();
+      if (FILTROS_LISTA.periodo === "nenhum") {
+        if (periodo) return false;
+      } else if (periodo !== FILTROS_LISTA.periodo) return false;
+    }
+    return true;
+  }
+
+  function listaParaSelectCliente() {
+    return LISTA_BRUTA
+      .filter((b) => passaTipoCliente(b) && passaFiltrosSecundarios(b))
+      .slice()
+      .sort((a, b) => nomeClienteLista(a).localeCompare(nomeClienteLista(b), "pt-BR"));
+  }
+
+  function atualizarSelectCliente() {
+    const sel = qs("#filtroCliente");
+    if (!sel) return;
+    const atual = sel.value;
+    const itens = listaParaSelectCliente();
+    sel.innerHTML = `<option value="">Todos</option>` + itens.map((b) => {
+      const id = escapeHtmlPortal(idClienteLista(b));
+      const nome = escapeHtmlPortal(nomeClienteLista(b) || ("#" + idClienteLista(b)));
+      return `<option value="${id}">${nome}</option>`;
+    }).join("");
+    sel.value = atual && itens.some((b) => idClienteLista(b) === atual) ? atual : "";
+  }
+
+  function atualizarVisibilidadeFiltrosLista() {
+    const modo = clientesModoAtual();
+    qs("#wrapFiltroTipo")?.classList.toggle("d-none", modo !== "ambos");
+    qs("#wrapFltEntrega")?.classList.toggle("d-none", modo === "sellers");
+    if (modo !== "ambos" && qs("#filtroTipo")) qs("#filtroTipo").value = "";
+    if (modo === "sellers") FILTROS_LISTA.entrega = "";
+  }
+
+  function sincronizarPainelFiltros() {
+    if (qs("#flt-preco")) qs("#flt-preco").value = FILTROS_LISTA.preco;
+    if (qs("#flt-autenticacao")) qs("#flt-autenticacao").value = FILTROS_LISTA.autenticacao;
+    if (qs("#flt-canal")) qs("#flt-canal").value = FILTROS_LISTA.canal;
+    if (qs("#flt-entrega")) qs("#flt-entrega").value = FILTROS_LISTA.entrega;
+    if (qs("#flt-periodo")) qs("#flt-periodo").value = FILTROS_LISTA.periodo;
+  }
+
+  function lerPainelFiltros() {
+    FILTROS_LISTA.preco = qs("#flt-preco")?.value || "";
+    FILTROS_LISTA.autenticacao = qs("#flt-autenticacao")?.value || "";
+    FILTROS_LISTA.canal = qs("#flt-canal")?.value || "";
+    FILTROS_LISTA.entrega = clientesModoAtual() === "sellers" ? "" : (qs("#flt-entrega")?.value || "");
+    FILTROS_LISTA.periodo = qs("#flt-periodo")?.value || "";
+  }
+
+  function atualizarContadorFiltrosLista() {
+    const badge = qs("#filtrosContador");
+    if (!badge) return;
+    let n = 0;
+    if (FILTROS_LISTA.preco) n += 1;
+    if (FILTROS_LISTA.autenticacao) n += 1;
+    if (FILTROS_LISTA.canal) n += 1;
+    if (clientesModoAtual() !== "sellers" && FILTROS_LISTA.entrega) n += 1;
+    if (FILTROS_LISTA.periodo) n += 1;
+    badge.textContent = String(n);
+    badge.classList.toggle("d-none", n === 0);
+  }
+
+  function fecharDropdownFiltrosLista() {
+    const btn = qs("#btnFiltrosIcon");
+    if (typeof bootstrap !== "undefined" && btn) bootstrap.Dropdown.getInstance(btn)?.hide();
+  }
+
+  function aplicarFiltrosLista({ resetPage = true, limparSelecao = false } = {}) {
+    atualizarVisibilidadeFiltrosLista();
+    atualizarSelectCliente();
+    const term = (qs("#search")?.value || "").toLowerCase();
+    const clienteId = qs("#filtroCliente")?.value || "";
+    DATA_CACHE = LISTA_BRUTA.filter((b) => {
+      if (!passaTipoCliente(b) || !passaFiltrosSecundarios(b)) return false;
+      if (clienteId && idClienteLista(b) !== clienteId) return false;
+      const nome = nomeClienteLista(b).toLowerCase();
+      return nome.includes(term);
+    });
+    if (resetPage) CURRENT_PAGE = 1;
+    atualizarContadorFiltrosLista();
+    if (limparSelecao) {
+      limparSelecaoCliente();
+    } else if (SELECTED_ID && !DATA_CACHE.some((b) => idClienteLista(b) === String(SELECTED_ID))) {
+      limparSelecaoCliente();
+    }
+    renderPage();
+  }
+
   async function listarBases() {
     try {
       const data = await apiList();
-      const term = (qs("#search")?.value || "").toLowerCase();
-      const filtrados = data.filter((b) => {
-        const nome = String(b.base || (b.id_base != null ? "#" + b.id_base : "")).toLowerCase();
-        return nome.includes(term);
-      });
-      DATA_CACHE = filtrados;
-      CURRENT_PAGE = 1;
-      limparSelecaoCliente();
-      renderPage();
+      LISTA_BRUTA = Array.isArray(data) ? data : [];
+      aplicarFiltrosLista({ limparSelecao: true });
     } catch (err) {
       console.error(err);
       toast(typeof window.ownerTerm === "function" ? window.ownerTerm("falha_carregar_bases") : "Falha ao carregar bases.", false);
@@ -638,7 +772,8 @@ async function apiDelete(id) {
   }
 
   function podeMarcarEntregaPedidos(data) {
-    return clientesModoAtual() === "ambos" && !(data && data.tem_autenticacao);
+    const modo = clientesModoAtual();
+    return (modo === "bases" || modo === "ambos") && !(data && data.tem_autenticacao);
   }
 
   function atualizarBlocoCobrancaSeller(data) {
@@ -1213,6 +1348,7 @@ async function apiDelete(id) {
     await carregarOwnerInfo();
     atualizarVisibilidadePortalSeller();
     atualizarAjudaCamposSeller();
+    atualizarVisibilidadeFiltrosLista();
 
     const perPageSelect = qs("#perPage");
     if (perPageSelect) {
@@ -1296,12 +1432,35 @@ async function apiDelete(id) {
     });
 
     qs("#search")?.addEventListener("input", () => {
-      CURRENT_PAGE = 1;
-      listarBases();
+      aplicarFiltrosLista();
     });
     qs("#toggleAtivos")?.addEventListener("change", () => {
-      CURRENT_PAGE = 1;
       listarBases();
+    });
+    qs("#filtroTipo")?.addEventListener("change", () => {
+      if (qs("#filtroCliente")) qs("#filtroCliente").value = "";
+      aplicarFiltrosLista();
+    });
+    qs("#filtroCliente")?.addEventListener("change", () => {
+      aplicarFiltrosLista();
+    });
+    qs("#btnFiltrosIcon")?.addEventListener("show.bs.dropdown", () => {
+      sincronizarPainelFiltros();
+    });
+    qs("#btnFiltroAplicar")?.addEventListener("click", () => {
+      lerPainelFiltros();
+      fecharDropdownFiltrosLista();
+      aplicarFiltrosLista();
+    });
+    qs("#btnFiltroLimpar")?.addEventListener("click", () => {
+      FILTROS_LISTA.preco = "";
+      FILTROS_LISTA.autenticacao = "";
+      FILTROS_LISTA.canal = "";
+      FILTROS_LISTA.entrega = "";
+      FILTROS_LISTA.periodo = "";
+      sincronizarPainelFiltros();
+      fecharDropdownFiltrosLista();
+      aplicarFiltrosLista();
     });
 
     const pgPrev = qs("#pg-prev");
