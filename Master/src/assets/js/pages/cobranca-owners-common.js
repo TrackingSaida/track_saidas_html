@@ -204,6 +204,7 @@
     get: function (path, params) { return request("GET", path + qs(params)); },
     post: function (path, payload) { return request("POST", path, payload === undefined ? {} : payload); },
     put: function (path, payload) { return request("PUT", path, payload); },
+    patch: function (path, payload) { return request("PATCH", path, payload); },
     del: function (path) { return request("DELETE", path); },
     download: download,
     isRoot: isRoot,

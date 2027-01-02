@@ -19,7 +19,8 @@
     decisaoRef: null,
     chaveAjuste: null,
     chaveAjustePeriodo: null,
-    seqItens: 0
+    seqItens: 0,
+    precoEditandoId: null
   };
 
   // -------------------------------------------------------------------------
@@ -548,18 +549,74 @@
     if ($("cfg-preco-vigente-sellers")) {
       $("cfg-preco-vigente-sellers").textContent = r.preco_vigente_sellers != null ? C.preco(r.preco_vigente_sellers) : "—";
     }
-    if (!$("preco-inicio").value && r.periodo_atual) {
+    if (!state.precoEditandoId && !$("preco-inicio").value && r.periodo_atual) {
       var hoje = new Date();
       var prox = new Date(r.periodo_atual.fim + "T12:00:00");
       prox.setDate(prox.getDate() + 1);
       $("preco-inicio").value = prox > hoje ? prox.toISOString().slice(0, 10) : "";
     }
     $("cfg-precos").innerHTML = (r.precos || []).map(function (p) {
-      return "<li class='d-flex justify-content-between py-1 border-bottom'><span>" + C.dmy(p.inicio) + " a " +
-        (p.fim ? C.dmy(p.fim) : "hoje") + (p.motivo ? "<div class='cob-muted'>" + C.escapeHtml(p.motivo) + "</div>" : "") +
-        (p.escopo_label ? " · " + C.escapeHtml(p.escopo_label) : "") +
-        "</span><span class='cob-num fw-medium'>" + C.preco(p.valor) + "</span></li>";
+      return "<li class='d-flex justify-content-between align-items-start gap-2 py-1 border-bottom'><span>" + C.dmy(p.inicio) + " a " +
+        (p.fim ? C.dmy(p.fim) : "hoje") + (p.escopo_label ? " · " + C.escapeHtml(p.escopo_label) : "") +
+        (p.motivo ? "<div class='cob-muted'>" + C.escapeHtml(p.motivo) + "</div>" : "") +
+        "</span><span class='d-flex align-items-center gap-2 flex-shrink-0'><span class='cob-num fw-medium'>" + C.preco(p.valor) +
+        "</span><button type='button' class='btn btn-link btn-sm p-0' data-editar-preco='" + C.escapeHtml(p.id) +
+        "'>Editar</button><button type='button' class='btn btn-link btn-sm p-0 text-danger' data-remover-preco='" +
+        C.escapeHtml(p.id) + "'>Remover</button></span></li>";
     }).join("") || "<li class='cob-muted'>Nenhum preço cadastrado.</li>";
+  }
+
+  function valorParaCampo(v) {
+    if (v === null || v === undefined || v === "") return "";
+    return String(v).replace(".", ",");
+  }
+
+  function sairEdicaoPreco() {
+    state.precoEditandoId = null;
+    if ($("preco-escopo")) $("preco-escopo").disabled = false;
+    $("preco-valor").value = "";
+    $("preco-inicio").value = "";
+    $("preco-motivo").value = "";
+    if ($("preco-valor-label")) {
+      $("preco-valor-label").innerHTML = "Novo preço (R$) <span class='text-danger'>*</span>";
+    }
+    $("preco-salvar").textContent = "Adicionar preço";
+    if ($("preco-cancelar")) $("preco-cancelar").classList.add("d-none");
+  }
+
+  function iniciarEdicaoPreco(preco) {
+    if (!preco) return;
+    state.precoEditandoId = preco.id;
+    if ($("preco-escopo")) {
+      $("preco-escopo").value = preco.escopo || "bases";
+      $("preco-escopo").disabled = true;
+    }
+    $("preco-valor").value = valorParaCampo(preco.valor);
+    $("preco-inicio").value = String(preco.inicio || "").slice(0, 10);
+    $("preco-motivo").value = preco.motivo || "";
+    if ($("preco-valor-label")) {
+      $("preco-valor-label").innerHTML = "Preço (R$) <span class='text-danger'>*</span>";
+    }
+    $("preco-salvar").textContent = "Salvar preço";
+    if ($("preco-cancelar")) $("preco-cancelar").classList.remove("d-none");
+    $("preco-valor").focus();
+  }
+
+  async function confirmarRemoverPreco() {
+    var msg = "Remover este preço? A vigência anterior deste tipo volta a valer.";
+    if (window.Swal) {
+      var r = await Swal.fire({
+        icon: "warning",
+        title: "Remover este preço?",
+        text: "A vigência anterior deste tipo volta a valer.",
+        showCancelButton: true,
+        confirmButtonText: "Remover",
+        cancelButtonText: "Cancelar",
+        confirmButtonColor: "#dc3545"
+      });
+      return !!r.isConfirmed;
+    }
+    return window.confirm(msg);
   }
 
   function renderCadastro(d) {
@@ -861,23 +918,71 @@
       });
     });
 
-    $("cobd-form-preco").addEventListener("submit", function (ev) {
+    $("cobd-form-preco").addEventListener("submit", async function (ev) {
       ev.preventDefault();
       var valor = parseValor($("preco-valor").value);
       var inicio = $("preco-inicio").value;
       if (valor === null || Number(valor) < 0) { C.alertError({ message: "Informe um preço válido, por exemplo 0,50." }); return; }
       if (!inicio) { C.alertError({ message: "Informe a data de início do preço." }); return; }
-      comBotao($("preco-salvar"), async function () {
-        var r = await C.post("/owners/" + state.ownerId + "/precos", {
-          valor: valor, inicio: inicio, motivo: $("preco-motivo").value.trim() || null,
-          escopo: $("preco-escopo") ? $("preco-escopo").value : "bases"
-        });
+      var editando = !!state.precoEditandoId;
+      var ok = false;
+      await comBotao($("preco-salvar"), async function () {
+        var motivo = $("preco-motivo").value.trim() || null;
+        var r;
+        if (state.precoEditandoId) {
+          r = await C.patch("/owners/" + state.ownerId + "/precos/" + state.precoEditandoId, {
+            valor: valor, inicio: inicio, motivo: motivo
+          });
+        } else {
+          r = await C.post("/owners/" + state.ownerId + "/precos", {
+            valor: valor, inicio: inicio, motivo: motivo,
+            escopo: $("preco-escopo") ? $("preco-escopo").value : "bases"
+          });
+        }
         state.config = r;
-        $("preco-valor").value = "";
-        $("preco-motivo").value = "";
+        if (!editando) {
+          $("preco-valor").value = "";
+          $("preco-motivo").value = "";
+        }
         renderConfig(r);
-        C.toast("Preço adicionado");
+        C.toast(editando ? "Preço atualizado" : "Preço adicionado");
         await carregar();
+        ok = true;
+      });
+      if (ok && editando) {
+        sairEdicaoPreco();
+        if (state.config) renderConfig(state.config);
+      }
+    });
+
+    if ($("preco-cancelar")) {
+      $("preco-cancelar").addEventListener("click", function () {
+        sairEdicaoPreco();
+        if (state.config) renderConfig(state.config);
+      });
+    }
+
+    $("cfg-precos").addEventListener("click", function (ev) {
+      var editar = ev.target.closest("[data-editar-preco]");
+      if (editar) {
+        var idEditar = Number(editar.getAttribute("data-editar-preco"));
+        var preco = ((state.config && state.config.precos) || []).find(function (p) { return Number(p.id) === idEditar; });
+        iniciarEdicaoPreco(preco);
+        return;
+      }
+      var remover = ev.target.closest("[data-remover-preco]");
+      if (!remover) return;
+      confirmarRemoverPreco().then(function (ok) {
+        if (!ok) return;
+        comBotao(remover, async function () {
+          var idRemover = remover.getAttribute("data-remover-preco");
+          var r = await C.del("/owners/" + state.ownerId + "/precos/" + idRemover);
+          if (String(state.precoEditandoId) === String(idRemover)) sairEdicaoPreco();
+          state.config = r;
+          renderConfig(r);
+          C.toast("Preço removido");
+          await carregar();
+        });
       });
     });
 
