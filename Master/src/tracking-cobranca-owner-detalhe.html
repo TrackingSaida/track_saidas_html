@@ -132,6 +132,8 @@
                       <th scope="col">Origem</th>
                       <th scope="col">Serviço</th>
                       <th scope="col">Base</th>
+                      <th scope="col">Preço aplicado</th>
+                      <th scope="col" class="text-end">Unitário</th>
                       <th scope="col" class="text-end">Qtd.</th>
                       <th scope="col">Situação</th>
                     </tr>
@@ -191,6 +193,11 @@
                   <label class="form-check-label small" for="cfg-confirmar">Confirmo o modelo e a periodicidade para cobrança</label>
                 </div>
                 <div class="mb-3">
+                  <label for="cfg-dias-faturamento" class="form-label small mb-1">Faturar depois de (dias)</label>
+                  <input type="number" id="cfg-dias-faturamento" class="form-control form-control-sm" min="0" max="365" step="1" placeholder="Ex.: 15" style="max-width: 8rem;" />
+                  <div class="form-text">Dias de calendário após o fim do período. Vazio deixa o prazo sem definir.</div>
+                </div>
+                <div class="mb-3">
                   <label for="cfg-obs" class="form-label small mb-1">Observação interna</label>
                   <textarea id="cfg-obs" class="form-control form-control-sm" rows="2" maxlength="1000"></textarea>
                 </div>
@@ -209,9 +216,16 @@
               <hr />
 
               <h3 class="h6 mb-1">Preço por pacote</h3>
-              <p class="small cob-muted mb-2">Vigente hoje: <strong id="cfg-preco-vigente">—</strong>. O período usa o preço vigente no dia inicial.</p>
+              <p class="small cob-muted mb-2">Bases vigente hoje: <strong id="cfg-preco-vigente">—</strong>. Sellers: <strong id="cfg-preco-vigente-sellers">—</strong>. O período usa o preço vigente no dia inicial.</p>
               <form id="cobd-form-preco" class="mb-2" novalidate>
                 <div class="row g-2">
+                  <div class="col-12">
+                    <label for="preco-escopo" class="form-label small mb-1">Tipo de preço</label>
+                    <select id="preco-escopo" class="form-select form-select-sm">
+                      <option value="bases">Bases</option>
+                      <option value="sellers">Sellers</option>
+                    </select>
+                  </div>
                   <div class="col-5">
                     <label for="preco-valor" class="form-label small mb-1">Novo preço (R$) <span class="text-danger">*</span></label>
                     <input id="preco-valor" class="form-control form-control-sm" inputmode="decimal" placeholder="0,50" required />
@@ -429,7 +443,7 @@
 
   <script src="assets/js/user.js"></script>
   <script src="assets/js/pages/cobranca-owners-common.js?v=1"></script>
-  <script src="assets/js/pages/tracking-cobranca-owner-detalhe.init.js?v=2"></script>
+  <script src="assets/js/pages/tracking-cobranca-owner-detalhe.init.js?v=4"></script>
   <script src="assets/js/app.js"></script>
 </body>
 
