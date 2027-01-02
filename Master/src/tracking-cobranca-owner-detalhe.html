@@ -227,7 +227,7 @@
                     </select>
                   </div>
                   <div class="col-5">
-                    <label for="preco-valor" class="form-label small mb-1">Novo preço (R$) <span class="text-danger">*</span></label>
+                    <label for="preco-valor" class="form-label small mb-1" id="preco-valor-label">Novo preço (R$) <span class="text-danger">*</span></label>
                     <input id="preco-valor" class="form-control form-control-sm" inputmode="decimal" placeholder="0,50" required />
                   </div>
                   <div class="col-7">
@@ -239,7 +239,10 @@
                     <input id="preco-motivo" class="form-control form-control-sm" maxlength="300" />
                   </div>
                 </div>
-                <button type="submit" class="btn btn-outline-secondary btn-sm mt-2" id="preco-salvar">Adicionar preço</button>
+                <div class="d-flex gap-2 mt-2">
+                  <button type="submit" class="btn btn-outline-secondary btn-sm" id="preco-salvar">Adicionar preço</button>
+                  <button type="button" class="btn btn-link btn-sm d-none" id="preco-cancelar">Cancelar</button>
+                </div>
               </form>
               <ul class="list-unstyled small mb-0" id="cfg-precos"></ul>
 
@@ -442,8 +445,8 @@
   @@include("partials/vendor-scripts.html")
 
   <script src="assets/js/user.js"></script>
-  <script src="assets/js/pages/cobranca-owners-common.js?v=1"></script>
-  <script src="assets/js/pages/tracking-cobranca-owner-detalhe.init.js?v=4"></script>
+  <script src="assets/js/pages/cobranca-owners-common.js?v=2"></script>
+  <script src="assets/js/pages/tracking-cobranca-owner-detalhe.init.js?v=5"></script>
   <script src="assets/js/app.js"></script>
 </body>
 
