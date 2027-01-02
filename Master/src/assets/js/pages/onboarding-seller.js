@@ -336,15 +336,29 @@
     mostrarEtapaNome(etapa);
     if (etapa === "aceite" && p.aceite && qs("#obAceite")) qs("#obAceite").checked = true;
 
-    const partes = [];
-    if (p.ml) partes.push("Mercado Livre autenticado");
-    if (p.shopee) partes.push("Shopee autenticada");
-    qs("#obLojaStatus").textContent = partes.join(" · ") || "Nenhuma loja autenticada ainda.";
+    const canais = info.canais_autenticados || {};
+    const mlOk = !!(p.ml || canais.ml);
+    const shopeeOk = !!(p.shopee || canais.shopee);
+    const logoStatus = (canal, ok) => {
+      const nome = canal === "shopee" ? "Shopee" : "Mercado Livre";
+      const estado = ok ? (canal === "shopee" ? "autenticada" : "autenticado") : "pendente";
+      const titulo = `${nome} ${estado}`;
+      const src = canal === "shopee" ? "assets/images/canais/shopee.png" : "assets/images/canais/mercado-livre.png";
+      const classe = ok ? "canal-logo-ok" : "canal-logo-pendente";
+      return `<span class="canal-status" title="${titulo}"><img class="${classe}" src="${src}" alt="${titulo}"><span class="visually-hidden">${titulo}</span></span>`;
+    };
+    qs("#obLojaStatus").innerHTML = logoStatus("ml", mlOk) + logoStatus("shopee", shopeeOk);
+    qs("#btnAuthMl")?.classList.toggle("d-none", mlOk);
+    qs("#btnAuthShopee")?.classList.toggle("d-none", shopeeOk);
     qs("#btnIrDados")?.classList.toggle("d-none", !lojaOk);
     qs("#btnVerificarLoja")?.classList.toggle("d-none", !!lojaOk);
-    if (info.loja_ja_autenticada) {
+    if (mlOk && shopeeOk) {
       qs("#obLojaAviso").textContent =
         "Sua loja já está autenticada no ROTEVO. Avance para continuar; não é preciso autorizar o marketplace de novo.";
+    } else if (mlOk || shopeeOk) {
+      const falta = mlOk ? "Shopee" : "Mercado Livre";
+      qs("#obLojaAviso").textContent =
+        `Um canal já está autenticado. Ainda falta autenticar ${falta} se quiser importar os pedidos desse marketplace. Você pode avançar com um canal.`;
     } else {
       qs("#obLojaAviso").textContent = "Autentique pelo menos uma loja para a operação importar os pedidos.";
     }
@@ -524,7 +538,12 @@
         body: JSON.stringify({ canal, uso_token: usoToken() || null }),
       });
       if (data.ja_autenticada) {
-        msg("Sua loja já está autenticada no ROTEVO. Não é preciso autorizar o marketplace de novo.", "success");
+        msg(
+          canal === "ml"
+            ? "Mercado Livre já está autenticado. Não é preciso autorizar de novo."
+            : "Shopee já está autenticada. Não é preciso autorizar de novo.",
+          "success"
+        );
         etapaManual = "loja";
         await carregar();
         return;

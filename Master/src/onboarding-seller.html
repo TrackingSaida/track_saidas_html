@@ -32,6 +32,18 @@
     .ob-arvore-zona summary { cursor: pointer; color: #334155; }
     .ob-arvore-zona ul { margin: 0.3rem 0 0.1rem 1rem; padding: 0; }
     .ob-cobertura-soltos { margin: 0.4rem 0 0 1rem; padding: 0; }
+    .canal-status { display: inline-flex; align-items: center; gap: 0.55rem; }
+    .canal-logo-ok,
+    .canal-logo-pendente,
+    .canal-logo-btn {
+      height: 22px;
+      width: auto;
+      max-width: 72px;
+      object-fit: contain;
+      vertical-align: middle;
+    }
+    .canal-logo-pendente { opacity: 0.4; filter: grayscale(1); }
+    .canal-logo-btn { margin-right: 0.4rem; }
   </style>
 </head>
 <body class="rotevo-login">
@@ -88,10 +100,10 @@
         <div id="obLoja" class="d-none">
           <p id="obLojaAviso">Autentique pelo menos uma loja para a operação importar os pedidos.</p>
           <div class="d-flex flex-wrap gap-2 mb-3">
-            <button type="button" class="btn btn-soft-primary" id="btnAuthMl">Autenticar Mercado Livre</button>
-            <button type="button" class="btn btn-soft-primary" id="btnAuthShopee">Autenticar Shopee</button>
+            <button type="button" class="btn btn-soft-primary d-inline-flex align-items-center" id="btnAuthMl"><img class="canal-logo-btn" src="assets/images/canais/mercado-livre.png" alt="">Autenticar Mercado Livre</button>
+            <button type="button" class="btn btn-soft-primary d-inline-flex align-items-center" id="btnAuthShopee"><img class="canal-logo-btn" src="assets/images/canais/shopee.png" alt="">Autenticar Shopee</button>
           </div>
-          <p class="small text-muted" id="obLojaStatus"></p>
+          <div class="small text-muted canal-status" id="obLojaStatus"></div>
           <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-soft-secondary" id="btnVoltarLoja">Voltar</button>
             <button type="button" class="btn btn-soft-primary" id="btnVerificarLoja">Já autorizei. Verificar autenticação</button>
@@ -168,6 +180,6 @@
     </div>
   </div>
   <script src="assets/js/pages/portal-common.js?v=8"></script>
-  <script src="assets/js/pages/onboarding-seller.js?v=15"></script>
+  <script src="assets/js/pages/onboarding-seller.js?v=17"></script>
 </body>
 </html>

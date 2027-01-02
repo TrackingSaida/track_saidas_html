@@ -178,6 +178,24 @@ async function apiDelete(id) {
 }
 
 
+  const LOGO_CANAL = {
+    ml: "assets/images/canais/mercado-livre.png",
+    shopee: "assets/images/canais/shopee.png",
+  };
+
+  function rotuloCanal(canal, autenticado) {
+    if (canal === "shopee") return autenticado ? "Shopee autenticada" : "Shopee pendente";
+    return autenticado ? "Mercado Livre autenticado" : "Mercado Livre pendente";
+  }
+
+  function htmlLogoCanal(canal, autenticado, classe) {
+    const titulo = rotuloCanal(canal, autenticado);
+    return `<span class="canal-status" title="${titulo}">
+      <img class="${classe}" src="${LOGO_CANAL[canal]}" alt="${titulo}">
+      <span class="visually-hidden">${titulo}</span>
+    </span>`;
+  }
+
   // =======================================================
   // Renderização da Tabela
   // =======================================================
@@ -187,7 +205,12 @@ async function apiDelete(id) {
     const mlContas = Array.isArray(b.ml_contas) ? b.ml_contas : [];
     const mlNomes = mlContas.map(c => escapeHtmlPortal(c.nickname || String(c.user_id_ml || ""))).join(", ");
     const mlHtml = mlContas.length
-      ? `<div class="small text-muted">Mercado Livre: ${mlNomes} · <a href="tracking-autenticacao.html">Gerenciar em Autenticação</a></div>`
+      ? `<div class="small text-muted d-flex align-items-center gap-1">${htmlLogoCanal("ml", true, "canal-logo-lista")} ${mlNomes} · <a href="tracking-autenticacao.html">Gerenciar em Autenticação</a></div>`
+      : "";
+    const shopeeContas = Array.isArray(b.shopee_contas) ? b.shopee_contas : [];
+    const shopeeNomes = shopeeContas.map(c => escapeHtmlPortal(c.shop_name || String(c.shop_id || ""))).join(", ");
+    const shopeeHtml = shopeeContas.length
+      ? `<div class="small text-muted d-flex align-items-center gap-1">${htmlLogoCanal("shopee", true, "canal-logo-lista")} ${shopeeNomes} · <a href="tracking-autenticacao.html">Gerenciar em Autenticação</a></div>`
       : "";
     const entregaHtml = b.entrega_pedidos
       ? `<div class="small text-muted">Entrega pedidos nossos</div>`
@@ -198,7 +221,7 @@ async function apiDelete(id) {
     return `
       <tr class="row-selectable" data-id="${id}">
         <td class="text-center"><input class="form-check-input sel-row" type="radio" name="sel-base" value="${id}"></td>
-        <td>${b.base || ("#" + id)}${seloCobranca}${precoHtml}${entregaHtml}${mlHtml}</td>
+        <td>${b.base || ("#" + id)}${seloCobranca}${precoHtml}${entregaHtml}${mlHtml}${shopeeHtml}</td>
         <td class="text-end">R$ ${Number(b.ml).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.shopee).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.avulso).toFixed(2).replace(".", ",")}</td>
@@ -575,6 +598,8 @@ async function apiDelete(id) {
       qs("#conviteSellerLinkWrap")?.classList.add("d-none");
       const statusConvite = qs("#conviteSellerStatus");
       if (statusConvite) statusConvite.textContent = "Selecione um seller para gerar o link.";
+      const canaisConvite = qs("#conviteSellerCanais");
+      if (canaisConvite) canaisConvite.textContent = "Selecione um seller para ver os canais autenticados.";
       const statusPortal = qs("#portal-seller-status");
       if (statusPortal) statusPortal.textContent = "Selecione um seller.";
     }
@@ -1596,14 +1621,28 @@ async function apiDelete(id) {
     }
   }
 
+  function sellerSelecionado() {
+    if (!SELECTED_ID) return null;
+    return DATA_CACHE.find((b) => String(b.id_base || b.id) === String(SELECTED_ID)) || null;
+  }
+
+  function htmlCanaisSeller(seller) {
+    if (!seller) return "Selecione um seller para ver os canais autenticados.";
+    const mlOk = Array.isArray(seller.ml_contas) && seller.ml_contas.length > 0;
+    const shopeeOk = Array.isArray(seller.shopee_contas) && seller.shopee_contas.length > 0;
+    return `${htmlLogoCanal("ml", mlOk, mlOk ? "canal-logo-ok" : "canal-logo-pendente")}${htmlLogoCanal("shopee", shopeeOk, shopeeOk ? "canal-logo-ok" : "canal-logo-pendente")}`;
+  }
+
   function renderConviteSeller() {
     const wrap = qs("#conviteSellerLinkWrap");
     const urlEl = qs("#conviteSellerUrl");
     const statusEl = qs("#conviteSellerStatus");
+    const canaisEl = qs("#conviteSellerCanais");
     const utilizavel = conviteUtilizavel(CONVITE_SELLER);
     wrap?.classList.toggle("d-none", !utilizavel);
     qs("#btnCopiarConviteSeller")?.classList.toggle("d-none", !utilizavel);
     qs("#btnRevogarConviteSeller")?.classList.toggle("d-none", !utilizavel);
+    if (canaisEl) canaisEl.innerHTML = htmlCanaisSeller(sellerSelecionado());
     if (!statusEl) return;
     if (!SELECTED_ID) {
       statusEl.textContent = "Selecione um seller para gerar o link.";

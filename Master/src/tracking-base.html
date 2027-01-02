@@ -3,6 +3,19 @@
   <head>
     @@include("partials/title-meta.html", {"title": "Bases"})
     @@include("partials/head-css.html")
+    <style>
+      .canal-status { display: inline-flex; align-items: center; gap: 0.35rem; }
+      .canal-logo-lista,
+      .canal-logo-ok,
+      .canal-logo-pendente {
+        height: 22px;
+        width: auto;
+        max-width: 72px;
+        object-fit: contain;
+        vertical-align: middle;
+      }
+      .canal-logo-pendente { opacity: 0.4; filter: grayscale(1); }
+    </style>
   </head>
   <body>
     <div id="layout-wrapper">
@@ -65,6 +78,7 @@
                       <li><hr class="dropdown-divider"></li>
                       <li><h6 class="dropdown-header">Seller selecionado</h6></li>
                       <li><span class="dropdown-item-text small text-muted" id="conviteSellerStatus">Selecione um seller para gerar o link.</span></li>
+                      <li><span class="dropdown-item-text small text-muted" id="conviteSellerCanais">Selecione um seller para ver os canais autenticados.</span></li>
                       <li class="d-none px-3 py-1" id="conviteSellerLinkWrap">
                         <div class="small">Link: <a id="conviteSellerUrl" href="#" target="_blank" rel="noopener"></a></div>
                       </li>
@@ -512,7 +526,7 @@
     </script>
 
     <script src="assets/js/components/pix-chave.js?v=3"></script>
-    <script src="assets/js/pages/tracking-base.init.js?v=17"></script>
+    <script src="assets/js/pages/tracking-base.init.js?v=19"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>
