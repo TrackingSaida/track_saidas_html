@@ -220,37 +220,52 @@
         return ga - gb;
       });
       let grupoAtual = "";
+      let grupoEl = null;
       regioes.forEach((reg) => {
         const nome = String((reg && reg.nome) || "").trim();
         if (!nome) return;
         const grupo = String((reg && reg.grupo) || "");
-        if (grupo && grupo !== grupoAtual) {
+        if (grupo !== grupoAtual) {
           grupoAtual = grupo;
-          const cab = document.createElement("li");
-          cab.textContent = grupoTitulo(grupo);
-          lista.appendChild(cab);
+          grupoEl = null;
+          if (grupo) {
+            grupoEl = document.createElement("div");
+            grupoEl.className = "ob-arvore-grupo";
+            const cab = document.createElement("p");
+            cab.className = "ob-grupo-titulo";
+            cab.textContent = grupoTitulo(grupo);
+            grupoEl.appendChild(cab);
+            lista.appendChild(grupoEl);
+          }
         }
-        const li = document.createElement("li");
-        li.textContent = nome;
-        lista.appendChild(li);
-        const bairros = (reg && reg.bairros) || [];
-        if (bairros.length) {
-          const item = document.createElement("li");
-          anexarBairros(item, bairros);
-          lista.appendChild(item);
-        }
+        const zona = document.createElement("div");
+        zona.className = "ob-arvore-zona";
+        const tituloZona = document.createElement("div");
+        tituloZona.className = "ob-arvore-zona-nome";
+        tituloZona.textContent = nome;
+        zona.appendChild(tituloZona);
+        anexarBairros(zona, (reg && reg.bairros) || []);
+        (grupoEl || lista).appendChild(zona);
       });
-      soltos.forEach((p) => {
-        const li = document.createElement("li");
-        li.textContent = "CEP " + p;
-        lista.appendChild(li);
-      });
+      if (soltos.length) {
+        const ul = document.createElement("ul");
+        ul.className = "ob-cobertura-soltos";
+        soltos.forEach((p) => {
+          const li = document.createElement("li");
+          li.textContent = "CEP " + p;
+          ul.appendChild(li);
+        });
+        lista.appendChild(ul);
+      }
     } else if (cob && !cob.ilimitada) {
+      const ul = document.createElement("ul");
+      ul.className = "ob-cobertura-soltos";
       (cob.prefixos || []).forEach((p) => {
         const li = document.createElement("li");
         li.textContent = "CEP " + p;
-        lista.appendChild(li);
+        ul.appendChild(li);
       });
+      lista.appendChild(ul);
     }
     const ilimitada = !cob || !!cob.ilimitada;
     qs("#obCoberturaMapaWrap")?.classList.toggle("d-none", !ilimitada);

@@ -24,6 +24,14 @@
     .ob-zona summary { cursor: pointer; color: #334155; }
     .ob-zona ul { margin: 0.35rem 0 0.15rem 1rem; padding: 0; }
     .ob-zona-off { color: #64748b; }
+    .ob-cobertura-arvore { margin: 0 0 1rem; }
+    .ob-arvore-grupo { margin: 0.65rem 0 0.4rem; }
+    .ob-arvore-zona { margin: 0.2rem 0 0.45rem 1rem; }
+    .ob-arvore-zona-nome { font-weight: 600; color: #334155; }
+    .ob-arvore-zona details { margin: 0.2rem 0 0 1rem; }
+    .ob-arvore-zona summary { cursor: pointer; color: #334155; }
+    .ob-arvore-zona ul { margin: 0.3rem 0 0.1rem 1rem; padding: 0; }
+    .ob-cobertura-soltos { margin: 0.4rem 0 0 1rem; padding: 0; }
   </style>
 </head>
 <body class="rotevo-login">
@@ -64,7 +72,7 @@
 
         <div id="obCobertura" class="d-none">
           <p id="obCoberturaTexto">Confirme a área de cobertura desta operação.</p>
-          <ul class="small text-muted" id="obCoberturaLista"></ul>
+          <div class="small text-muted ob-cobertura-arvore" id="obCoberturaLista"></div>
           <div class="mb-3 d-none" id="obCoberturaMapaWrap">
             <p class="fw-medium mb-1">Áreas que a loja atende</p>
             <p class="text-muted small mb-2">Marque as zonas de São Paulo e Grande São Paulo. Abra Ver bairros para conferir a área. Se ainda não souber, você pode pular.</p>
@@ -160,6 +168,6 @@
     </div>
   </div>
   <script src="assets/js/pages/portal-common.js?v=8"></script>
-  <script src="assets/js/pages/onboarding-seller.js?v=14"></script>
+  <script src="assets/js/pages/onboarding-seller.js?v=15"></script>
 </body>
 </html>
