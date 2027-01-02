@@ -1312,7 +1312,7 @@ function createRow(row){
   async function loadBasesQueEntregam() {
     basesEntregaMap = new Map();
     const modo = String(window.__USER__?.clientes_modo || window.CLIENTES_MODO || "").toLowerCase();
-    if (modo && modo !== "ambos") return [];
+    if (modo === "sellers") return [];
     try {
       const api = (typeof window.getTrackApiUrl === "function" ? window.getTrackApiUrl() : "").replace(/\/+$/, "");
       const res = await fetch(`${api}/base-repasse/bases`, { credentials: "include" });

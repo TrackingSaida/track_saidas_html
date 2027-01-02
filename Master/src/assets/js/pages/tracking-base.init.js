@@ -638,7 +638,8 @@ async function apiDelete(id) {
   }
 
   function podeMarcarEntregaPedidos(data) {
-    return clientesModoAtual() === "ambos" && !(data && data.tem_autenticacao);
+    const modo = clientesModoAtual();
+    return (modo === "bases" || modo === "ambos") && !(data && data.tem_autenticacao);
   }
 
   function atualizarBlocoCobrancaSeller(data) {
