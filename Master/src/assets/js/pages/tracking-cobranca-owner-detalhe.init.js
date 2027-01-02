@@ -86,9 +86,21 @@
       "<span>" + C.escapeHtml(C.periodoLabel(d.periodo.inicio, d.periodo.fim)) + "</span>",
       "<span aria-hidden='true'>·</span><span>" + C.escapeHtml(d.modelo_label) +
         (d.fonte === "previa" && !d.config.confirmado ? " (a confirmar)" : "") + "</span>",
-      "<span aria-hidden='true'>·</span><span class='cob-num'>" + C.preco(d.totais.preco_unitario) + " por pacote</span>",
+      "<span aria-hidden='true'>·</span><span class='cob-num'>" + (
+        d.totais.dual && d.totais.lados
+          ? ("Sellers " + C.preco(d.totais.lados.sellers.preco_unitario) + " · Bases " + C.preco(d.totais.lados.bases.preco_unitario))
+          : (C.preco(d.totais.preco_unitario) + " por pacote")
+      ) + "</span>",
       C.statusTag(d.status, d.status_label)
     ];
+    if (d.parceria && d.parceria.texto) {
+      meta.push("<span aria-hidden='true'>·</span><span>" + C.escapeHtml(d.parceria.texto) + "</span>");
+    }
+    if (d.faturar_em && d.faturar_em.rotulo) {
+      meta.push("<span aria-hidden='true'>·</span><span>Faturar em " + C.escapeHtml(d.faturar_em.rotulo) + "</span>");
+    } else if (d.faturar_em && d.faturar_em.estado === "sem_prazo") {
+      meta.push("<span aria-hidden='true'>·</span><span>Prazo não definido</span>");
+    }
     $("cobd-meta").innerHTML = meta.join(" ");
     $("cobd-total").textContent = C.money(d.totais.valor_total);
     if (d.fonte === "snapshot" && d.fechamento) {
@@ -126,6 +138,10 @@
     html += linhaLedger("Subtotal bruto", d.totais.bruto, subtotal.toFixed(2), "cob-ledger-sub");
     if (cancel) html += linhaLedger("(−) Cancelados", Math.abs(cancel.quantidade), cancel.valor);
     html += linhaLedger("Pacotes faturáveis", d.totais.faturavel, d.totais.valor_pacotes, "fw-medium");
+    if (d.totais.dual && d.totais.lados) {
+      html += linhaLedger("Sellers", d.totais.lados.sellers.quantidade, d.totais.lados.sellers.valor);
+      html += linhaLedger("Bases", d.totais.lados.bases.quantidade, d.totais.lados.bases.valor);
+    }
     ajustes.forEach(function (c) { html += linhaLedger(c.label, null, c.valor); });
     html += linhaLedger("Total", null, d.totais.valor_total, "cob-ledger-total");
     $("cobd-composicao").innerHTML = html;
@@ -194,7 +210,10 @@
       "",
       "Segue o demonstrativo de utilização da ROTEVO referente a " + C.periodoLabel(d.periodo.inicio, d.periodo.fim) + ".",
       "",
-      "• Pacotes cobrados: " + C.int(d.totais.faturavel) + " × " + C.preco(d.totais.preco_unitario) + " = " + C.money(d.totais.valor_pacotes)
+      d.totais.dual && d.totais.lados
+        ? ("• Sellers: " + C.int(d.totais.lados.sellers.quantidade) + " × " + C.preco(d.totais.lados.sellers.preco_unitario) + " = " + C.money(d.totais.lados.sellers.valor) +
+           "\n• Bases: " + C.int(d.totais.lados.bases.quantidade) + " × " + C.preco(d.totais.lados.bases.preco_unitario) + " = " + C.money(d.totais.lados.bases.valor))
+        : ("• Pacotes cobrados: " + C.int(d.totais.faturavel) + " × " + C.preco(d.totais.preco_unitario) + " = " + C.money(d.totais.valor_pacotes))
     ];
     (d.ajustes || []).forEach(function (a) {
       linhas.push("• " + a.tipo_label + ": " + C.money(a.valor) + (a.motivo ? " (" + a.motivo + ")" : ""));
@@ -335,20 +354,28 @@
     var texto = "";
     var ajustar = d.pode_ajustar ? botao("act-ajustar", "Ajustar valor", "btn-outline-secondary", "ri-percent-line") : "";
     if (d.fonte === "previa") {
+      if (d.pode_gerar) {
+        html += botao("act-gerar", "Gerar cobrança", "btn-primary", "ri-file-list-3-line");
+        texto = "Gera a cobrança deste período e abre o demonstrativo. Não exige Conferir.";
+      }
       if (d.status === "em_apuracao") {
-        if (d.pode_conferir) html += botao("act-conferir", "Conferir", "btn-primary", "ri-check-double-line");
-        texto = d.pode_conferir
-          ? "Conferir grava o aceite destes números. Se a operação mudar, será preciso conferir de novo."
-          : "Resolva os bloqueios acima para conferir.";
+        if (d.pode_conferir) html += botao("act-conferir", "Conferir", d.pode_gerar ? "btn-outline-secondary" : "btn-primary", "ri-check-double-line");
+        if (!d.pode_gerar) {
+          texto = d.pode_conferir
+            ? "Conferir grava o aceite destes números. Se a operação mudar, será preciso conferir de novo."
+            : "Resolva os bloqueios acima para conferir.";
+        }
         if (d.motivo_bloqueio_fechar) texto += " " + d.motivo_bloqueio_fechar;
       } else if (d.status === "conferido") {
         if (d.pode_fechar) {
-          html += botao("act-fechar", "Fechar período", "btn-primary", "ri-lock-line");
+          html += botao("act-fechar", "Fechar período", d.pode_gerar ? "btn-outline-secondary" : "btn-primary", "ri-lock-line");
         } else {
           html += "<button type='button' class='btn btn-sm btn-primary' disabled>Fechar período</button>";
         }
-        texto = d.conferencia ? "Conferido em " + C.dmyHm(d.conferencia.conferido_em) +
-          (d.conferencia.conferido_por ? " por " + d.conferencia.conferido_por : "") + "." : "";
+        if (!d.pode_gerar) {
+          texto = d.conferencia ? "Conferido em " + C.dmyHm(d.conferencia.conferido_em) +
+            (d.conferencia.conferido_por ? " por " + d.conferencia.conferido_por : "") + "." : "";
+        }
         if (d.motivo_bloqueio_fechar) texto += " " + d.motivo_bloqueio_fechar;
       }
       html += ajustar;
@@ -438,7 +465,7 @@
   async function carregarItens() {
     var seq = ++state.seqItens;
     var tbody = $("cobd-itens");
-    tbody.innerHTML = "<tr><td colspan='7'><span class='cob-skel'></span></td></tr>";
+    tbody.innerHTML = "<tr><td colspan='9'><span class='cob-skel'></span></td></tr>";
     $("cobd-itens-vazio").classList.add("d-none");
     try {
       var r = await C.get(base() + "/itens", Object.assign(periodoParams(), {
@@ -469,6 +496,8 @@
             "<td>" + C.escapeHtml(it.origem_label) + "</td>" +
             "<td>" + C.escapeHtml(it.servico_label) + "</td>" +
             "<td>" + C.escapeHtml(it.base || "—") + "</td>" +
+            "<td>" + C.escapeHtml(it.escopo_preco_label || "—") + "</td>" +
+            "<td class='text-end'>" + (it.preco_unitario != null ? C.preco(it.preco_unitario) : "—") + "</td>" +
             "<td class='text-end'>" + C.int(it.quantidade) + "</td>" +
             "<td>" + situacao(it) + "</td></tr>";
         }).join("");
@@ -481,7 +510,7 @@
     } catch (err) {
       if (seq !== state.seqItens) return;
       if (err && err.status === 403) { negar(); return; }
-      tbody.innerHTML = "<tr><td colspan='7' class='text-danger'>" + C.escapeHtml(err.message) + "</td></tr>";
+      tbody.innerHTML = "<tr><td colspan='9' class='text-danger'>" + C.escapeHtml(err.message) + "</td></tr>";
     }
   }
 
@@ -512,7 +541,13 @@
       ? "Confirmado em " + C.dmyHm(cfg.confirmado_em) + "."
       : (sug ? "Sugestão pelas regras de operação: " + sug.label + ". Confirme antes de fechar." : "");
     $("cfg-obs").value = cfg.observacao || "";
+    if ($("cfg-dias-faturamento")) {
+      $("cfg-dias-faturamento").value = cfg.dias_faturamento != null ? String(cfg.dias_faturamento) : "";
+    }
     $("cfg-preco-vigente").textContent = C.preco(r.preco_vigente);
+    if ($("cfg-preco-vigente-sellers")) {
+      $("cfg-preco-vigente-sellers").textContent = r.preco_vigente_sellers != null ? C.preco(r.preco_vigente_sellers) : "—";
+    }
     if (!$("preco-inicio").value && r.periodo_atual) {
       var hoje = new Date();
       var prox = new Date(r.periodo_atual.fim + "T12:00:00");
@@ -522,6 +557,7 @@
     $("cfg-precos").innerHTML = (r.precos || []).map(function (p) {
       return "<li class='d-flex justify-content-between py-1 border-bottom'><span>" + C.dmy(p.inicio) + " a " +
         (p.fim ? C.dmy(p.fim) : "hoje") + (p.motivo ? "<div class='cob-muted'>" + C.escapeHtml(p.motivo) + "</div>" : "") +
+        (p.escopo_label ? " · " + C.escapeHtml(p.escopo_label) : "") +
         "</span><span class='cob-num fw-medium'>" + C.preco(p.valor) + "</span></li>";
     }).join("") || "<li class='cob-muted'>Nenhum preço cadastrado.</li>";
   }
@@ -603,7 +639,9 @@
     $("mf-owner").textContent = d.owner.nome;
     $("mf-periodo").textContent = C.periodoLabel(d.periodo.inicio, d.periodo.fim);
     $("mf-pacotes").textContent = C.int(d.totais.faturavel);
-    $("mf-preco").textContent = C.preco(d.totais.preco_unitario);
+    $("mf-preco").textContent = d.totais.dual && d.totais.lados
+      ? ("Sellers " + C.preco(d.totais.lados.sellers.preco_unitario) + " · Bases " + C.preco(d.totais.lados.bases.preco_unitario))
+      : C.preco(d.totais.preco_unitario);
     var temAjuste = Number(d.totais.valor_ajustes || 0) !== 0;
     $("mf-ajustes-row").classList.toggle("d-none", !temAjuste);
     $("mf-ajustes").textContent = C.money(d.totais.valor_ajustes);
@@ -682,6 +720,11 @@
       var d = state.data;
       var fid = d.fechamento && d.fechamento.id;
       switch (btn.id) {
+        case "act-gerar":
+          comBotao(btn, async function () {
+            aplicar(await C.post(base() + "/gerar", periodoParams()), "Cobrança gerada");
+          });
+          break;
         case "act-conferir":
           comBotao(btn, async function () {
             aplicar(await C.post(base() + "/conferir", periodoParams()), "Período conferido");
@@ -793,11 +836,21 @@
 
     $("cobd-form-config").addEventListener("submit", function (ev) {
       ev.preventDefault();
+      var diasRaw = $("cfg-dias-faturamento") ? $("cfg-dias-faturamento").value.trim() : "";
+      var dias = null;
+      if (diasRaw !== "") {
+        dias = Number(diasRaw);
+        if (!Number.isInteger(dias) || dias < 0 || dias > 365) {
+          C.alertError({ message: "Informe os dias para faturar entre 0 e 365, ou deixe em branco." });
+          return;
+        }
+      }
       var payload = {
         modelo: $("cfg-modelo").value,
         periodicidade: $("cfg-periodicidade").value,
         confirmar: $("cfg-confirmar").checked,
-        observacao: $("cfg-obs").value.trim()
+        observacao: $("cfg-obs").value.trim(),
+        dias_faturamento: dias
       };
       comBotao($("cfg-salvar"), async function () {
         var r = await C.put("/owners/" + state.ownerId + "/configuracao", payload);
@@ -816,7 +869,8 @@
       if (!inicio) { C.alertError({ message: "Informe a data de início do preço." }); return; }
       comBotao($("preco-salvar"), async function () {
         var r = await C.post("/owners/" + state.ownerId + "/precos", {
-          valor: valor, inicio: inicio, motivo: $("preco-motivo").value.trim() || null
+          valor: valor, inicio: inicio, motivo: $("preco-motivo").value.trim() || null,
+          escopo: $("preco-escopo") ? $("preco-escopo").value : "bases"
         });
         state.config = r;
         $("preco-valor").value = "";

@@ -109,7 +109,7 @@
     ["cob-valor-fechado", "cob-pendentes", "cob-strip-faturavel", "cob-strip-cancelados", "cob-strip-desconsiderados"].forEach(function (id) {
       $(id).innerHTML = "<span class='cob-skel'></span>";
     });
-    var linha = "<tr>" + [1, 2, 3, 4, 5, 6, 7].map(function () { return "<td><span class='cob-skel'></span></td>"; }).join("") + "</tr>";
+    var linha = "<tr>" + [1, 2, 3, 4, 5, 6, 7, 8].map(function () { return "<td><span class='cob-skel'></span></td>"; }).join("") + "</tr>";
     $("cob-tbody").innerHTML = linha + linha + linha;
     $("cob-vazio").classList.add("d-none");
   }
@@ -159,15 +159,29 @@
         avisos.push("<span class='cob-tag cob-tag--atencao'><i class='ri-alert-line' aria-hidden='true'></i>Atenção</span>");
       }
       var modelo = C.escapeHtml(l.modelo_label) + (l.config_confirmada || l.fonte === "snapshot" ? "" : " <span class='cob-muted small'>(a confirmar)</span>");
+      var parceria = (l.parceria && l.parceria.texto) ? "<div class='cob-muted small'>" + C.escapeHtml(l.parceria.texto) + "</div>" : "";
+      var precoTxt = l.dual && l.lados
+        ? ("S " + C.preco(l.lados.sellers.preco_unitario) + " · B " + C.preco(l.lados.bases.preco_unitario))
+        : C.preco(l.preco_unitario);
+      var fat = l.faturar_em || {};
+      var fatTxt = fat.rotulo
+        ? C.escapeHtml(fat.rotulo)
+        : (fat.estado === "gerado" ? "Gerado" : "Prazo não definido");
+      var fatEstado = fat.label ? "<div class='cob-muted small'>" + C.escapeHtml(fat.label) + "</div>" : "";
+      var acoes = "<a class='btn btn-sm btn-outline-secondary' href='" + linkDetalhe(o.id_owner) + "'>Ver</a>";
+      if (l.pode_gerar) {
+        acoes = "<button type='button' class='btn btn-sm btn-primary cob-gerar' data-owner='" + o.id_owner + "'>Gerar cobrança</button> " + acoes;
+      }
       return "<tr>" +
         "<td><div class='fw-medium'>" + C.escapeHtml(o.nome) + "</div>" +
-          "<div class='cob-muted small'>" + C.escapeHtml(o.sub_base) + (o.teste ? " · teste" : "") + "</div></td>" +
+          "<div class='cob-muted small'>" + C.escapeHtml(o.sub_base) + (o.teste ? " · teste" : "") + "</div>" + parceria + "</td>" +
         "<td>" + modelo + "</td>" +
         "<td class='text-end'>" + C.int(l.pacotes) + "</td>" +
-        "<td class='text-end'>" + C.preco(l.preco_unitario) + "</td>" +
+        "<td class='text-end'>" + precoTxt + "</td>" +
         "<td class='text-end fw-semibold'>" + C.money(l.valor_total) + "</td>" +
+        "<td>" + fatTxt + fatEstado + "</td>" +
         "<td><div class='d-flex flex-wrap gap-1'>" + C.statusTag(l.status, l.status_label) + avisos.join("") + "</div></td>" +
-        "<td class='text-end'><a class='btn btn-sm btn-outline-secondary' href='" + linkDetalhe(o.id_owner) + "'>Ver</a></td>" +
+        "<td class='text-end text-nowrap'>" + acoes + "</td>" +
         "</tr>";
     }).join("");
   }
@@ -258,6 +272,23 @@
       if (!b) return;
       state.status = b.getAttribute("data-status");
       carregar();
+    });
+    $("cob-tbody").addEventListener("click", function (ev) {
+      var btn = ev.target.closest && ev.target.closest(".cob-gerar");
+      if (!btn) return;
+      var ownerId = btn.getAttribute("data-owner");
+      if (!ownerId) return;
+      btn.disabled = true;
+      C.post("/apuracoes/" + ownerId + "/gerar", {
+        data_inicio: state.inicio,
+        data_fim: state.fim
+      }).then(function () {
+        C.toast("Cobrança gerada");
+        window.location.href = linkDetalhe(ownerId);
+      }).catch(function (err) {
+        btn.disabled = false;
+        C.alertError(err);
+      });
     });
     $("cob-refresh").addEventListener("click", carregar);
     $("cob-erro-retry").addEventListener("click", carregar);

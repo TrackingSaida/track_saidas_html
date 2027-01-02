@@ -192,12 +192,13 @@ async function apiDelete(id) {
     const entregaHtml = b.entrega_pedidos
       ? `<div class="small text-muted">Entrega pedidos nossos</div>`
       : "";
+    const seloCobranca = seloCobrancaCliente(b);
     const precoPendente = Number(b.ml || 0) === 0 && Number(b.shopee || 0) === 0 && Number(b.avulso || 0) === 0;
     const precoHtml = precoPendente ? `<div class="small">Preço pendente</div>` : "";
     return `
       <tr class="row-selectable" data-id="${id}">
         <td class="text-center"><input class="form-check-input sel-row" type="radio" name="sel-base" value="${id}"></td>
-        <td>${b.base || ("#" + id)}${precoHtml}${entregaHtml}${mlHtml}</td>
+        <td>${b.base || ("#" + id)}${seloCobranca}${precoHtml}${entregaHtml}${mlHtml}</td>
         <td class="text-end">R$ ${Number(b.ml).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.shopee).toFixed(2).replace(".", ",")}</td>
         <td class="text-end">R$ ${Number(b.avulso).toFixed(2).replace(".", ",")}</td>
@@ -516,7 +517,9 @@ async function apiDelete(id) {
     aplicarPeriodoFechamento(data?.periodo_fechamento);
 
     if (qs("#entregaPedidos")) qs("#entregaPedidos").checked = !!data?.entrega_pedidos;
+    if (qs("#cobrancaSeller")) qs("#cobrancaSeller").checked = clienteEhSellerCobranca(data);
     limparPrecoPagarForm();
+    atualizarBlocoCobrancaSeller(data);
     atualizarBlocoEntregaPedidos(data);
     if (data?.id_base && data?.entrega_pedidos && podeMarcarEntregaPedidos(data)) {
       carregarPrecoPagar(data.id_base);
@@ -596,8 +599,47 @@ async function apiDelete(id) {
     }
   }
 
+  function clienteEhSellerCobranca(data) {
+    if (!data || data.entrega_pedidos) return false;
+    return !!(data.cobranca_seller || data.tem_autenticacao);
+  }
+
+  function seloCobrancaCliente(b) {
+    if (clientesModoAtual() !== "ambos") return "";
+    const seller = clienteEhSellerCobranca(b);
+    const texto = seller ? "Seller" : "Base";
+    const classe = seller ? "bg-primary-subtle text-primary" : "bg-light text-muted";
+    return ` <span class="badge ${classe}">${texto}</span>`;
+  }
+
   function podeMarcarEntregaPedidos(data) {
     return clientesModoAtual() === "ambos" && !(data && data.tem_autenticacao);
+  }
+
+  function atualizarBlocoCobrancaSeller(data) {
+    const bloco = qs("#blocoCobrancaSeller");
+    const toggle = qs("#cobrancaSeller");
+    const help = qs("#cobrancaSellerHelp");
+    const mostra = clientesModoAtual() === "ambos";
+    if (bloco) bloco.classList.toggle("d-none", !mostra);
+    if (!mostra) {
+      if (toggle) toggle.checked = false;
+      return;
+    }
+    const entrega = !!qs("#entregaPedidos")?.checked || !!(data && data.entrega_pedidos);
+    const autenticado = !!(data && data.tem_autenticacao);
+    if (toggle) {
+      toggle.disabled = autenticado || entrega;
+      if (entrega) toggle.checked = false;
+      else if (autenticado) toggle.checked = true;
+    }
+    if (help) {
+      help.textContent = autenticado
+        ? "A loja autenticada já conta como seller na cobrança."
+        : entrega
+          ? "Base que entrega pedidos conta como base na cobrança."
+          : "Na cobrança da operação, o volume deste cliente usa o preço de sellers. Autenticar a loja ou usar o convite marca sozinho. Dá para marcar mesmo sem autenticação.";
+    }
   }
 
   function atualizarBlocoEntregaPedidos(data) {
@@ -702,6 +744,9 @@ async function apiDelete(id) {
     };
     if (podeMarcarEntregaPedidos({ tem_autenticacao: false })) {
       payload.entrega_pedidos = !!qs("#entregaPedidos")?.checked;
+    }
+    if (clientesModoAtual() === "ambos" && qs("#blocoCobrancaSeller") && !qs("#blocoCobrancaSeller").classList.contains("d-none")) {
+      payload.cobranca_seller = !!qs("#cobrancaSeller")?.checked;
     }
     return payload;
   }
@@ -1277,6 +1322,11 @@ async function apiDelete(id) {
 
     qs("#entregaPedidos")?.addEventListener("change", () => {
       atualizarBlocoEntregaPedidos({ tem_autenticacao: false, id_base: qs("#baseId")?.value || null });
+      atualizarBlocoCobrancaSeller({
+        tem_autenticacao: false,
+        entrega_pedidos: !!qs("#entregaPedidos")?.checked,
+        cobranca_seller: !!qs("#cobrancaSeller")?.checked,
+      });
       const idForm = qs("#baseId")?.value;
       if (qs("#entregaPedidos")?.checked && idForm) carregarPrecoPagar(idForm);
     });

@@ -111,11 +111,11 @@
     if (!chart) chart = echarts.init(el);
     chart.setOption({
       tooltip: { trigger: "axis" },
-      legend: { data: ["Coletas", "Entradas", "Saídas"], bottom: 0 },
+      legend: { data: ["Pacotes coletados", "Entradas", "Saídas"], bottom: 0 },
       xAxis: { type: "category", data: labels },
       yAxis: { type: "value" },
       series: [
-        { name: "Coletas", type: "bar", data: coletas, itemStyle: { color: "#198754" } },
+        { name: "Pacotes coletados", type: "bar", data: coletas, itemStyle: { color: "#198754" } },
         { name: "Entradas", type: "bar", data: entradas, itemStyle: { color: "#0d6efd" } },
         { name: "Saídas", type: "bar", data: saidas, itemStyle: { color: "#dc3545" } }
       ]

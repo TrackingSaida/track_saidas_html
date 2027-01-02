@@ -247,6 +247,13 @@
                             <label class="form-check-label" for="ativo">Ativa</label>
                           </div>
                         </div>
+                        <div class="col-12 d-none" id="blocoCobrancaSeller">
+                          <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="cobrancaSeller">
+                            <label class="form-check-label" for="cobrancaSeller">É seller</label>
+                          </div>
+                          <div class="form-text small" id="cobrancaSellerHelp">Na cobrança da operação, o volume deste cliente usa o preço de sellers. Autenticar a loja ou usar o convite marca sozinho. Dá para marcar mesmo sem autenticação.</div>
+                        </div>
                         <div class="col-12 d-none" id="blocoEntregaPedidos">
                           <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" id="entregaPedidos">
@@ -505,7 +512,7 @@
     </script>
 
     <script src="assets/js/components/pix-chave.js?v=3"></script>
-    <script src="assets/js/pages/tracking-base.init.js?v=16"></script>
+    <script src="assets/js/pages/tracking-base.init.js?v=17"></script>
     <script src="assets/js/app.js"></script>
   </body>
 </html>
